@@ -101,3 +101,19 @@ Full table: [tests/results/INDEP_JUDGE.md](tests/results/INDEP_JUDGE.md). Harnes
 - 80-rep averages: smaller, noisier gains (B +2.1 pts, 7–9/10, p ≈ 0.01–0.03; C +1.6–2.4 pts, n.s.).
 
 **Read.** The task-aware gain survives with judges that are neither circular nor stimulus-confounded, on every subject. About half of the circular gain (+7.2 → +3.3–4.1) is specific to the judge the codec trained through. The other half transfers to unseen decoders, including a linear model from a different family. These independent-judge numbers replace the held-out classifier as the headline non-circular result.
+
+### 2026-11-14 — "Just store the embedding" baseline + held-out tasks
+
+Full table: [tests/results/EMBED_BASELINE.md](tests/results/EMBED_BASELINE.md). Harness: `tests/exp_embed_baseline.py`; summary: `tests/summarize_embed.py`.
+
+**Question.** If the codec only keeps what judge A needs, why not store A's 512-d embedding? And does each stored format still serve tasks it was not trained for?
+
+**Protocol.** 10 subjects, seed 0, same codec protocol as WS1. Stored formats: judge-A embedding of each raw epoch at fp16 / int8 / binary (0.52 / 0.26 / 0.032 bpp), fidelity and NeuroZip codecs at 3 tiers. Target task = 200-way single-trial image retrieval through judge A (maximally favorable to the embedding). Held-out tasks, ground truth from the raw single trial: recording-session ID (4-way, from the per-trial `session` field), occipital alpha log power, frontal theta log power, occipito-temporal evoked amplitude (window chosen on the train-split grand average). Every format gets a decoder trained on its own stored train-split data (logistic for session, ridge for embeddings; codecs use the feature formula on the reconstruction).
+
+**Results (low tier, mean of 10).**
+- Target: binary embedding 17.8% top-5 at 0.032 bpp (492×) vs NeuroZip 18.6% at 0.139 bpp (115×); NZ +0.8 pts, 9/10, at ~4× the bits. fp16 embedding 20.6% (= raw) beats NZ. Fidelity 11.7%.
+- Held-out: NZ vs binary embedding wins 10/10 on every task (session 53.9% vs 29.8%, alpha r 0.60 vs 0.12, theta 0.34 vs 0.04, evoked 0.83 vs 0.10; p = 0.002).
+- NZ vs fidelity: ties on session, alpha and evoked; loses frontal theta (r 0.34 vs 0.41, 0/10, p = 0.002). Consistent with bits moving to visual cortex.
+- Raw-trained session decoder applied to reconstructions falls to chance for both codecs (distribution shift), so own-format decoders are the fair measure; raw EEG itself is 97.9%.
+
+**Read.** "Smaller than an embedding" is false on the target task. A hybrid of binary embedding plus fidelity codec (~0.151 bpp) roughly matches NZ through judge A, but its task information is readable only by judge A. Unseen decoders (B, C in the confound control) see only the fidelity half (10.2–10.7% vs 14.0–14.4% on NZ). NeuroZip's defensible property is that task information lives in the signal itself and survives a change of downstream model.

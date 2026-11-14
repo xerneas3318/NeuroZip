@@ -83,3 +83,21 @@ Full tables: [tests/results/SUBJECTS.md](tests/results/SUBJECTS.md). Harnesses: 
 2. Cross-subject judge: subject embeddings or per-subject adapter layers, since LOSO is judge-bound.
 3. The 10,000-permutation spatial test per subject; comparison against published decoders (NICE, Wu et al. 2025) (WS2).
 4. Mentor and lab outreach (months 1–2, non-code).
+
+### 2026-11-14 — Repeated-stimulus-confound control (independent, stimulus-disjoint judges)
+
+Full table: [tests/results/INDEP_JUDGE.md](tests/results/INDEP_JUDGE.md). Harness: `tests/exp_indep_judge.py`; summary: `tests/summarize_indep.py`.
+
+**Why.** Kilgallen, Pearlmutter & Siskind (arXiv 2508.00531) show EEG decoding is inflated by 4–7 pts when a model is scored on new repetitions of stimuli it was trained on. Our held-out classifier control (above) is exactly that protocol: trained on 60 reps of the 200 test images, scored on the other 20. Its absolute numbers (NZ 15% vs fidelity 9%, raw 19.6%) are therefore confounded. The judge-based retrieval is stimulus-disjoint but circular.
+
+**Protocol.** Same codec protocol as WS1 (10 subjects, seed 0, 3 tiers, fidelity curve interpolated at NeuroZip's bpp). Every codec is additionally scored by two judges that never see a codec and never see a test image, so they are neither circular nor stimulus-confounded: **B**, a conv-only projector (no attention, different seed) trained with InfoNCE on the train split; **C**, a closed-form linear ridge EEG→CLIP map whose λ is chosen on an image-grouped 10% slice of train (never on test). p is an exact paired sign-flip test (floor 0.002 with 10 subjects).
+
+**Results (single-trial image top-5, matched bitrate, 0.14–0.25 bpp ≈ 64–115×).**
+- Circular judge A: NZ 18.8% vs fidelity 11.5% (+7.2 pts, 1.63×), 10/10 subjects.
+- Independent conv judge B: 14.2% vs 10.2% (+4.1 pts, 1.40×), 10/10 subjects, every tier, p = 0.002.
+- Independent ridge judge C: 14.0% vs 10.7% (+3.3 pts, 1.31×), 10/10 subjects, every tier, p = 0.002.
+- Retention of raw single-trial decodability: B 73% (NZ) vs 53% (fidelity); C 86% vs 66%.
+- Top-1 follows suit (B 3.9% vs 2.6%; C 3.9% vs 2.8%; 10/10, p = 0.002).
+- 80-rep averages: smaller, noisier gains (B +2.1 pts, 7–9/10, p ≈ 0.01–0.03; C +1.6–2.4 pts, n.s.).
+
+**Read.** The task-aware gain survives with judges that are neither circular nor stimulus-confounded, on every subject. About half of the circular gain (+7.2 → +3.3–4.1) is specific to the judge the codec trained through. The other half transfers to unseen decoders, including a linear model from a different family. These independent-judge numbers replace the held-out classifier as the headline non-circular result.

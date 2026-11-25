@@ -117,3 +117,9 @@ Full table: [tests/results/EMBED_BASELINE.md](tests/results/EMBED_BASELINE.md). 
 - Raw-trained session decoder applied to reconstructions falls to chance for both codecs (distribution shift), so own-format decoders are the fair measure; raw EEG itself is 97.9%.
 
 **Read.** "Smaller than an embedding" is false on the target task. A hybrid of binary embedding plus fidelity codec (~0.151 bpp) roughly matches NZ through judge A, but its task information is readable only by judge A. Unseen decoders (B, C in the confound control) see only the fidelity half (10.2–10.7% vs 14.0–14.4% on NZ). NeuroZip's defensible property is that task information lives in the signal itself and survives a change of downstream model.
+
+### 2026-11-25 — Related work noted: tufazip (Tufa Labs)
+
+[github.com/Tufalabs/tufazip](https://github.com/Tufalabs/tufazip) (MIT; blog: https://tufalabs.ai/research/tufazip). A lossless neural compressor for the Large Text Compression Benchmark. enwik9 (1 GB of Wikipedia) compresses to 100,958,324 bytes, for a ranked total of 105,388,353 bytes including the decoder. An online Transformer, initialized from a quantized offline prior, predicts the next token and an arithmetic coder turns those predictions into bits. Decoding takes ~645,748 s on 2× B200. v2 released 2026-09-30.
+
+**Relevance.** It sits at the opposite end from NeuroZip (lossless and generic vs. lossy and task-aware), so it is not a competitor. Useful as a reference arithmetic coder for reporting range-coded bits, as evidence for online adaptation of the entropy model (a possible route to the cross-subject gap), and as a related-work citation for "compression = prediction" and its decode-time cost.

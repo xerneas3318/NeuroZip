@@ -1,0 +1,162 @@
+# NeuroZip grant: first-pass results across workstreams 1–4
+
+Branch `grant-ws` (built on Rian's `rian-2`). Everything here is reproducible from `grant/`
+(see `grant/README.md`). Full generated tables: `grant/results/RD_SUMMARY.md` (EEG, 10 subjects),
+`RD_SUMMARY_meg.md`, `RD_SUMMARY_wide.md`, `ARCH_SUMMARY.md`, `fmri/FMRI_RESULTS.md`.
+Figures: `grant/figures/`.
+
+## TL;DR
+
+1. **The core claim holds on all 10 THINGS-EEG subjects, on single trials, under three independent
+   decoders that never touched the codec's loss.** At matched bitrate NeuroZip beats a
+   same-architecture fidelity codec in 10/10 subjects at every rate (Wilcoxon p = 0.002, the minimum
+   for n = 10): single-trial top-5 +5.4 to +5.9 pts under a NICE decoder, +5.7 to +6.2 under a linear
+   decoder, and +11.5 to +11.8 pts top-1 under a held-out concept classifier.
+2. **It also beats classical transform coding (DCT), which is the baseline a reviewer will ask for.**
+   On single trials, a DCT codec needs **2–3.4× the bits** to match NeuroZip under the NICE decoder,
+   10/10 subjects. The advantage is largest at the lowest rates (~230×) and shrinks with rate.
+3. **There is an honest boundary.** If you decode all 80 stored trials and *average* them,
+   DCT catches up under the NICE decoder at ~0.11 bpp and overtakes NeuroZip at ~0.17 bpp
+   (−4.8 pts, 0/10). NeuroZip's edge is a single-trial / low-rate edge.
+4. **It transfers to THINGS-MEG** (4 subjects, 4/4): NICE +7.7 to +8.2 pts over fidelity, and DCT
+   needs 1.5–3.8× the bits. **fMRI is weaker**: NeuroZip helps on averaged decoded trials and at
+   >800× compression, but a PCA coder is as good or better on single trials.
+5. **Label-free training works and is the best variant tested.** Matching the judge's embedding of the
+   *original* epoch (no stimulus labels needed when compressing) beat the labelled CLIP-image loss on
+   all independent evaluators. That matters for WS5: a lab can compress unlabelled recordings.
+6. **Edge to scale:** a 35k-parameter (46 KB int8) codec keeps nearly all of the benefit; it encodes
+   1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
+   keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
+   NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE).
+7. **A claim in the proposal needs correcting.** "Preserved signal localized to the N170 window
+   (p < 0.001)" does not replicate. The hackathon figure used a time axis shifted by 200 ms (the release's
+   epochs are 0–996 ms post-onset), and on single trials across 10 subjects the effect is a gradual shift
+   of fidelity toward the first ~300 ms (strongest ~80–130 ms), not an N170-specific effect. The
+   occipito-parietal *spatial* preference does replicate strongly (10/10 subjects, Fisher p ≈ 1e-26).
+
+## What changed in the protocol (vs the hackathon / rian-2)
+
+| issue | before | now |
+|---|---|---|
+| judges | one 12-epoch judge (39% avg80 top-5) | attention judge 49.5%, plus NICE (55.5%) and linear (58.2%) as *independent* evaluators; our NICE reproduces the published NICE numbers (15.6/42.8 top-1/5) |
+| baselines | same-arch fidelity codec only | + classical DCT transform codec (Pareto envelope over a 10-point grid) |
+| rate | modeled bpp on 80-trial averages | modeled bpp on the stored unit (single trials); rian-2 showed a range coder realizes it within 0.02% |
+| averaged views | compress the average | also **compress-then-average** (decode stored trials, then average): what an archive actually yields |
+| statistics | pooled means | per-subject paired effects, 95% bootstrap CIs over subjects, Wilcoxon, wins/10, 10k-permutation tests |
+| data facts | epoch axis −200..800 ms; "ViT-B/32" | axis is **0..996 ms**; features are open_clip ViT-B/32 **laion2b_s34b_b79k** (verified) |
+
+## WS1 + WS2: 10 subjects, matched bitrate (seed 0; seed 1/2 replication in progress)
+
+Single-trial view (16,000 queries per subject, 200-way, chance top-5 2.5%).
+
+| rate | ratio vs fp16 | metric | fidelity | NeuroZip | Δ (95% CI) | wins |
+|---|---|---|---|---|---|---|
+| 0.070 bpp | 228× | NICE top-5 | 13.1 | 19.0 | +5.9 (+5.5, +6.2) | 10/10 |
+| | | linear top-5 | 12.3 | 18.5 | +6.2 (+5.7, +6.7) | 10/10 |
+| | | held-out classifier top-1 | 9.3 | 21.1 | +11.8 (+9.7, +14.0) | 10/10 |
+| | | text-CLIP top-5 | 6.4 | 11.5 | +5.0 (+4.2, +5.8) | 10/10 |
+| 0.114 bpp | 140× | NICE top-5 | 14.0 | 19.4 | +5.4 (+5.0, +5.7) | 10/10 |
+| | | held-out classifier top-1 | 10.8 | 22.2 | +11.5 (+9.4, +13.6) | 10/10 |
+| 0.169 bpp | 95× | NICE top-5 | 14.2 | 19.6 | +5.4 (+4.9, +5.8) | 10/10 |
+| | | held-out classifier top-1 | 10.9 | 22.5 | +11.6 (+9.4, +13.8) | 10/10 |
+
+Uncompressed ceilings (single trial): NICE 21.6%, linear 17.0%, classifier 22.9%. NeuroZip at 228×
+keeps 88% of NICE's raw single-trial retrieval and *exceeds* raw under the linear decoder (denoising).
+Fidelity never catches up at any rate it can reach: NeuroZip's cheapest point beats the best fidelity
+point in 10/10 subjects. Cost: single-trial MSE +5–8% (R² 0.27 → 0.23).
+
+**vs DCT (single trial):** NICE +6.1 / +3.6 / +2.2 pts at the three rates (10/10 each); held-out
+classifier +14.4 / +12.4 / +8.6 (10/10). DCT bits needed to match NeuroZip's NICE score: 3.4× / 2.5× / 2.0×.
+
+**Compress-then-average (80 decoded trials averaged), NICE top-5:** NeuroZip vs fidelity +10.4 to +11.7
+(10/10). NeuroZip vs DCT: +2.6 (8/10) at 0.07 bpp, +0.4 (3/10) at 0.11, **−4.8 (0/10) at 0.17**.
+On 4-trial averages NeuroZip still beats DCT 9–10/10 at every rate.
+
+Figure: `figures/rd_curves.png`.
+
+### Where the preserved signal is (10,000-permutation tests, 10 subjects)
+
+- **Spatial, single trials:** NeuroZip reconstructs the 13 occipito-parietal channels relatively better
+  than the other 50 in **10/10 subjects at every rate** (Fisher p 3e-27 to 4e-26). On compressed
+  80-trial averages there is no spatial preference (0–1/10).
+- **Temporal, single trials (`post_temporal.py`, `figures/temporal.png`):** NeuroZip's relative error
+  rises steadily across the epoch; it keeps the first ~300 ms best. Window tests: 80–130 ms
+  Fisher p 2e-8 to 5e-6 (5–7/10 subjects individually); N170 150–200 ms Fisher p 0.002–0.016 but 0–1/10
+  individually; 300–500 ms and the hackathon's actual window (350–400 ms post-onset) p ≈ 0.6.
+  Random-window nulls are confounded by the ramp, so read this as "fidelity is shifted toward the early
+  evoked response", not as an N170-specific effect.
+
+## WS3: architecture and deployment range
+
+All vs their own fidelity control at matched training. Numbers: sub-01 single trial (sub-03 and sub-06
+in `ARCH_SUMMARY.md` as they finish).
+
+| extension | result |
+|---|---|
+| **multi-judge** (λ=0.05) | img 16.9 NICE / 13.8 clf; txt 15.6 / 11.1; img+txt+cls 17.0 / 14.3; **label-free feature matching 17.4 / 16.2** (fidelity 11.6 / 6.5). The 1,654-way category-classifier judge had **zero effect** (identical to fidelity). Likely cause, untested: it memorized the training epochs, so its cross-entropy gives ~zero gradient. |
+| **causal streaming** (λ=0.005) | NICE 15.4 vs causal fidelity 8.7 (non-causal NZ 16.4). Online frame-by-frame encoding with a 160 ms context buffer reproduces the offline integer codes (100% on M4, 99.997% on x86), 0.18 ms per 32 ms frame on one M4 core. |
+| **progressive** (one nested bitstream) | decode 4/8/16/32 of 32 channels: NICE 13.8 / 15.9 / 15.9 / 15.9 at 0.041–0.150 bpp. The task term makes the coarse prefix carry the meaning. |
+| **residual VQ (RQ-VAE style)** | depth 1 (0.016 bpp, ~1000×): NICE 13.0 vs fidelity-RVQ 6.7 (raw 18.3); depth 2 (485×): 14.8. Discrete residual codes are the route to >500×. |
+| **capacity** (hidden 16→256) | 35k → 4.4M params: NICE 15.7 → 16.7. Fidelity 10.2 → 11.1. Small codecs keep almost all of the benefit. |
+| **training-set size** | 4k epochs: NZ 10.1 vs fid 10.8 (no benefit); 16k: 14.7 vs 11.5; 66k: 16.5 vs 11.7. The task term needs data (the fMRI agent hit the same memorization wall). |
+| **higher-capacity latent** (128 ch, 4 subj → stopped at 2) | rate rises to 0.86 bpp but single-trial MSE stays ≈0.72; NZ retrieval is flat from 0.12 to 0.79 bpp. The decodable content fits in ~0.06–0.15 bpp. |
+
+**Edge / CPU** (`results/edge_*.json`, 1 thread):
+
+| codec | params | int8 ONNX | encode MACs per 1 s | M4 encode (int8) | x86 encode (fp32) |
+|---|---|---|---|---|---|
+| h16 | 34.7k | 46 KB | 4.3 M | 0.08 ms | 0.12 ms |
+| h64 | 329k | 197 KB | 22 M | 0.22 ms | 0.70 ms |
+| h128 (shipped) | 1.17M | 603 KB | 58 M | 0.48 ms | 1.59 ms |
+
+Post-training int8 reproduces 92–96% of integer codes exactly; bit-exact deployment needs
+quantization-aware training (next step).
+
+## WS1 cross-subject (leave-one-subject-out)
+
+Subject-adapter judge (shared body + per-subject 63×63 input layer): zero-shot on a new subject 7.6%
+single-trial top-5; fitting **only** the new subject's 63×63 layer on their calibration data doubles it to
+14.0% (own fully trained judge: 20.7%). A NeuroZip codec trained on the other 9 subjects keeps the new
+subject's decodable content nearly as well as one trained on them: NICE 15.9 vs 16.9, classifier 15.2
+vs 17.2, while the pooled fidelity codec gets 14.6 / 10.3 (held-out sub-02; more folds in
+`ARCH_SUMMARY.md`).
+
+## WS4 modality transfer
+
+**THINGS-MEG** (4 subjects, 271 sensors, `RD_SUMMARY_meg.md`): vs fidelity NICE +7.7 to +8.2 pts
+(15.9 vs 7.7 at 325×), linear +4.3 to +4.8, 4/4 subjects at every rate. vs DCT: NICE +5.4 at 0.07 bpp
+(DCT needs 1.8×), linear +5.9 (3.8×). The attention judge is weak on MEG (13.5% raw single-trial), and
+the held-out classifier is unusable (9 training reps per concept), so MEG rests on NICE + linear.
+
+**THINGS-fMRI** (full single-trial release, 3 subjects × 3 seeds, `fmri/FMRI_RESULTS.md`): visual-cortex
+voxels (8.8k–12.1k), learned linear transform codec (the conv codec doesn't fit voxel data). NeuroZip
+beats fidelity on single trials only above ~800× (+2.5 pts ridge, 27/27) and on the mean of 12 decoded
+trials almost everywhere (+4.7 pts). A plain PCA coder matches or beats both learned codecs on single
+trials. Concept-level CLIP text targets were used (image features don't cover the fMRI test images).
+
+## Negative results / things that did not work
+
+- The conv-autoencoder family is a **poor fidelity codec** for EEG: single-trial MSE ~0.7 where DCT gets
+  0.28 at the same rate, and more latent channels or epochs don't fix it (`diag/fid_capacity.py`). This is
+  why DCT is now a required baseline. NeuroZip still wins on task metrics, but a stronger fidelity backbone
+  is open work.
+- Category-classifier judge: no effect (see above).
+- fMRI: no single-trial advantage at moderate rates; PCA is strong.
+- MEG held-out classifier: chance (too few repetitions).
+
+## Suggested edits to the proposal / paper text
+
+- Replace "localized to occipitotemporal electrodes and the N170 window (p < 0.001, 10,000 permutations)"
+  with: "on single trials across 10 subjects the preserved signal is concentrated in occipito-parietal
+  channels (10/10 subjects, permutation p < 0.001 each) and in the early evoked response (~80–300 ms)."
+- Report rates on the stored unit (single trials), and add DCT as a baseline in every rate-retrieval figure.
+- State the scope: largest gains for single trials at 100–300×; on heavily averaged data a classical
+  codec is competitive above ~0.1 bpp.
+
+## Open items
+
+- Seeds 1–2 replication (running), architecture subjects 3 and 6, LOSO folds 5/8/10: tables update in place.
+- **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
+- iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, a stronger fidelity backbone
+  (transform + learned residual), entropy-coded RVQ indices.
+- archy disk: `data_fmri_full/` is 86 GB; its `parts/` download chunks (43 GB) can be deleted.

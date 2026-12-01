@@ -24,7 +24,7 @@ def m(r, ev):
     s = r["single"]
     return {"attn": s["attn"]["img_top5"], "nice": s["nice"]["img_top5"], "lin": s["lin"]["img_top5"],
             "txt": s.get("attn_txt", {}).get("txt_top5", float("nan")),
-            "clf": r["holdout"]["single_unseen"], "mse": s["mse"], "bpp": r["bpp"]}[ev]
+            "clf": r["holdout"]["single_unseen"], "mse": s.get("mse", 0.0), "bpp": r["bpp"]}[ev]
 
 
 EVS = ["bpp", "mse", "attn", "nice", "lin", "txt", "clf"]
@@ -144,9 +144,23 @@ def edge(md):
         md.append("")
 
 
+def stream(md):
+    for f in sorted(glob.glob(str(RES / "stream_*.json"))):
+        e = json.load(open(f))
+        md += [f"# Streaming causal codec ({e['host']}, 1 thread, trained={e['trained_weights']})", "",
+               f"- {e['stream_seconds']} s continuous stream ({e['source']}), encoded frame by frame (8 samples = 32 ms)",
+               f"- encoder receptive field {e['encoder_receptive_field_samples']} samples; left-context buffer "
+               f"{e['left_context_samples']} samples ({e['left_context_ms']} ms); algorithmic lookahead {e['algorithmic_lookahead_ms']} ms",
+               f"- online vs offline integer-code agreement: {e['online_vs_offline_code_agreement']:.5f}",
+               f"- encode time per 32 ms frame: median {e['encode_ms_per_32ms_frame_median']:.3f} ms, p99 "
+               f"{e['encode_ms_per_32ms_frame_p99']:.3f} ms (real-time factor {e['realtime_factor']:.0f}x)",
+               f"- modeled rate on this stream: {e['bits_per_second_offline']:.0f} bits/s "
+               f"(raw fp16: {63*250*16} bits/s)", ""]
+
+
 def main():
     md = []
-    arch(md); pooled(md); edge(md)
+    arch(md); pooled(md); edge(md); stream(md)
     (RES / "ARCH_SUMMARY.md").write_text("\n".join(md))
     print("\n".join(md))
 

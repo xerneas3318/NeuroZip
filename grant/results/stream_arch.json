@@ -1,15 +1,15 @@
 {
  "host": "arch",
- "trained_weights": false,
+ "trained_weights": true,
  "source": "THINGS-EEG sub-01, 40 consecutive test epochs",
  "encoder_receptive_field_samples": 27,
  "left_context_samples": 40,
  "left_context_ms": 160,
  "algorithmic_lookahead_ms": 28,
- "online_vs_offline_code_agreement": 1.0,
- "encode_ms_per_32ms_frame_median": 0.31478,
- "encode_ms_per_32ms_frame_p99": 0.43299,
- "realtime_factor": 101.6599,
- "bits_per_second_offline": 1189.30493,
+ "online_vs_offline_code_agreement": 0.99997,
+ "encode_ms_per_32ms_frame_median": 0.31414,
+ "encode_ms_per_32ms_frame_p99": 0.40438,
+ "realtime_factor": 101.86541,
+ "bits_per_second_offline": 3595.66602,
  "stream_seconds": 40
 }

@@ -31,8 +31,8 @@ Figures: `grant/figures/`.
    1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
    keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
    NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE, 3 subjects).
-   VQ-VAE vs RQ-VAE at matched bits is a tie. Fixed-length RQ codes (no entropy model) match the
-   entropy-coded scalar codec at ~245×, and with feature matching hit raw-level classifier accuracy.
+   VQ-VAE vs RQ-VAE at matched bits is a tie (10 subjects). Fixed-length RQ codes (no entropy model)
+   match the entropy-coded scalar codec at ~245× and, with feature matching, exceed raw classifier accuracy.
 7. **The judge can be gamed, and label-free feature matching fixes it.** Training through a NICE judge with
    the CLIP-target loss collapsed independent decodability on one subject while raising its own score.
    The same judge with feature matching gave the best results on every independent evaluator.
@@ -42,6 +42,12 @@ Figures: `grant/figures/`.
    epochs are 0–996 ms post-onset), and on single trials across 10 subjects the effect is a gradual shift
    of fidelity toward the first ~300 ms (strongest ~80–130 ms), not an N170-specific effect. The
    occipito-parietal *spatial* preference does replicate strongly (10/10 subjects, Fisher p ≈ 1e-26).
+9. **A DCT base layer plus a NeuroZip residual layer gets the best of both.** The weak point of the
+   learned codec was fidelity (MSE ~0.72 vs DCT ~0.35). Keeping a coarse DCT layer and training only a
+   NeuroZip residual on top gives, at 0.14 bpp (~113×), MSE 0.43 with NICE 20.0 / classifier 23.3. That
+   beats every pure NZ point on all three metrics (best 0.72 / 19.6 / 22.5, 10/10 subjects lower MSE and
+   higher NICE). Against DCT at the same rate it is +3.0 NICE and +10.9 classifier points (10/10), for
+   +0.08 MSE. The fidelity-only residual gains nothing over DCT, so the task term is doing the work.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -168,31 +174,83 @@ All vs their own fidelity control at matched training. Mean of 3 subjects (sub-0
 | **training-set size** | 4k epochs: NZ 11.1 vs fid 11.9 (no benefit, slightly worse); 16k: 16.7 vs 13.0; 66k: 18.8 vs 13.8. The task term needs data (the fMRI agent hit the same memorization wall). |
 | **higher-capacity latent** (128 ch, stopped after 2 subjects) | rate rises to 0.86 bpp but single-trial MSE stays ≈0.72; NZ retrieval is flat from 0.12 to 0.79 bpp. The decodable content fits in ~0.06–0.15 bpp. |
 
-### VQ-VAE vs RQ-VAE codebooks (`exp_vq.py`, `results/vq/`)
+### VQ-VAE vs RQ-VAE codebooks (`exp_vq.py`, `results/vq/`, `results/HYBRID_VQ_SUMMARY.md`)
 
 Same codec body, discrete bottleneck only (EMA codebooks, dead-code reset). One fidelity warm start
 per config, then three branches with identical steps: **fid** (MSE only), **nz** (CLIP-image judge,
-λ_task 3.0), **nz_feat** (label-free feature matching). Mean of sub-01/03/06, single trial.
-Rate is fixed-length (log2 K bits per latent step per stage), with no entropy model. Compression = 16 / bpp vs fp16.
-Uncompressed: NICE 20.7 / lin 16.8 / clf 20.3.
+λ_task 3.0), **nz_feat** (label-free feature matching). Rate is fixed-length (log2 K bits per latent
+step per stage), with no entropy model. Compression = 16 / bpp vs fp16. Single trial, mean of **10 subjects**
+(5 configs; sub-01/03/06 also ran VQ K16, RQ 64×2, RQ 256×2: see `results/vq/`). Paired Wilcoxon over subjects.
 
 | codebook | bits/step | bpp | ratio | fid NICE / lin / clf | nz NICE / lin / clf | nz_feat NICE / lin / clf |
 |---|---|---|---|---|---|---|
-| VQ K=16 | 4 | 0.008 | ~2000× | 6.8 / 6.6 / 2.0 | 12.1 / 10.6 / 6.4 | 12.4 / 11.7 / 6.2 |
-| VQ K=256 | 8 | 0.016 | ~980× | 8.0 / 7.6 / 3.0 | 14.4 / 13.2 / 9.7 | 14.9 / 14.3 / 11.3 |
-| RQ 16×2 | 8 | 0.016 | ~980× | 7.9 / 7.6 / 2.7 | 14.7 / 13.7 / 10.6 | 15.3 / 14.4 / 11.5 |
-| VQ K=4096 | 12 | 0.024 | ~655× | 9.2 / 8.7 / 4.2 | 16.2 / 15.1 / 12.5 | 16.5 / 16.3 / 14.4 |
-| RQ 16×3 | 12 | 0.024 | ~655× | 8.7 / 8.2 / 3.6 | 15.7 / 14.8 / 12.4 | 16.8 / 15.9 / 14.1 |
-| RQ 64×2 | 12 | 0.024 | ~655× | 9.0 / 8.7 / 3.9 | 16.0 / 14.9 / 12.7 | 16.6 / 16.0 / 13.9 |
-| RQ 256×2 | 16 | 0.033 | ~490× | 10.0 / 9.1 / 4.4 | 16.7 / 15.7 / 14.3 | 17.3 / 17.1 / 16.6 |
-| RQ 256×4 | 32 | 0.065 | ~245× | 11.8 / 10.9 / 6.5 | 17.8 / 17.4 / 17.4 | **18.5 / 18.3 / 20.8** |
+| VQ K=256 | 8 | 0.016 | ~980× | 8.4 / 8.0 / 3.4 | 15.1 / 13.8 / 11.4 | 15.8 / 14.7 / 12.9 |
+| RQ 16×2 | 8 | 0.016 | ~980× | 8.3 / 7.7 / 3.1 | 15.1 / 13.7 / 11.5 | 15.9 / 14.7 / 13.2 |
+| VQ K=4096 | 12 | 0.024 | ~655× | 9.7 / 9.2 / 4.6 | 16.5 / 15.3 / 13.9 | 17.2 / 16.5 / 16.1 |
+| RQ 16×3 | 12 | 0.024 | ~655× | 9.1 / 8.6 / 4.0 | 16.3 / 15.3 / 13.9 | 17.5 / 16.5 / 16.0 |
+| RQ 256×4 | 32 | 0.065 | ~245× | 12.1 / 11.4 / 7.5 | 18.8 / 18.1 / 20.6 | **19.6 / 19.3 / 23.8** |
 
-For reference, on the same 3 subjects: the scalar NZ codec (entropy-coded) reaches 18.1 / 17.7 / 17.2 at 0.067 bpp and 18.7 / 18.0 / 18.7 at 0.236 bpp. The best scalar fidelity codec reaches 13.7 NICE, and DCT 12.5 NICE at 0.073 bpp.
+Sub-01/03/06 only: VQ K=16 (4 bits, ~2000×) nz_feat 12.4 / 11.7 / 6.2 vs fid 6.8 / 6.6 / 2.0.
+RQ 64×2 nz_feat 16.6 / 16.0 / 13.9. RQ 256×2 (~490×) nz_feat 17.3 / 17.1 / 16.6.
+For reference, the entropy-coded scalar NZ codec on all 10 subjects: 19.0 / 18.5 / 21.1 at 0.070 bpp.
+Raw: about 21 / 17 / 22.
 
-- **The task term dominates the quantizer choice.** At every rate, nz beats fid by 5–7 NICE points and 3–4× on the classifier. Feature matching adds a further 0.3–1.1 NICE and up to 3.4 classifier points at identical (fixed) rate, so the rate caveat from item 5 does not apply here.
-- **VQ vs RQ at matched bits is a tie.** 8 bits/step: RQ 16×2 is +0.4 NICE over VQ 256. 12 bits/step: RQ 16×3 / 64×2 are within ±0.3 of VQ 4096. Classifier scores agree to within 1 point (3 subjects, so these differences are noise). RQ wins on engineering: it needs 32–128 codewords instead of 256–4096, and its depth is a natural progressive bitstream.
-- **Discrete codes match the scalar codec with no entropy model.** RQ 256×4 nz has fixed-length codes and lands on the scalar NZ point at the same rate (17.8 vs 18.1 NICE, 17.4 vs 17.2 clf). With feature matching it *exceeds* it (clf 20.8, ≈ raw 20.3). Entropy coding the indices would save only 2–8%: codebook usage is 100% and near-uniform (`bpp_entropy` vs `bpp_fixed`).
-- **The extreme-rate regime.** At ~980× (VQ 256 / RQ 16×2, nz_feat) NICE is 15, above the best *scalar fidelity* codec at any rate (13.7) and above DCT at 4.5× the bits. At ~2000× (one 4-bit code per 32 ms latent step) NZ still holds 12 NICE, ~60% of raw, while fidelity VQ is down to 6.8.
+- **The task term dominates the quantizer choice.** nz − fid is +6.6 to +7.2 NICE and +8 to +13 classifier
+  points for every codebook, **10/10 subjects, p = 0.002** each. Feature matching adds a further ~0.8 NICE
+  and 1.5–3 classifier points at identical fixed rate, so the rate caveat of item 5 does not apply here.
+- **VQ vs RQ at matched bits is a tie under the task loss.** RQ 16×2 − VQ 256: nz ±0.0 NICE (p = 1.0),
+  nz_feat +0.1 (p = 0.63). RQ 16×3 − VQ 4096: nz −0.1 (p = 0.49), nz_feat +0.2 (p = 0.28). The one
+  significant difference is fidelity-only at 12 bits, where a single 4096 codebook is 0.6 NICE better
+  (p = 0.03). RQ's advantages are engineering ones: 32–48 codewords instead of 256–4096, and a natural
+  progressive bitstream (depth).
+- **Discrete codes match the scalar codec without an entropy model.** RQ 256×4 nz at 0.065 bpp reaches
+  18.8 / 18.1 / 20.6, essentially the scalar NZ point at the same rate. With feature matching it reaches
+  19.6 / 19.3 / 23.8, above the scalar codec on all three. Entropy coding the indices would save only 2–8%:
+  every codeword is used and usage is near-uniform (`bpp_entropy` vs `bpp_fixed`).
+- **The extreme-rate regime.** At ~980× (8 bits per 32 ms latent step), NZ holds 15–16 NICE: above the
+  best *scalar fidelity* codec at any rate (14.3) and above DCT at 4.5× the bits. Fidelity-only VQ is at 8.4.
+- Caveat: an out-of-memory kill interrupted sub-05 and sub-10 after 3 of 5 configs. RQ 16×3 and RQ 256×4
+  for those two were rerun with freshly retrained judges (same seeds, not bit-identical on GPU).
+
+### Hybrid backbone: DCT base layer + NeuroZip residual layer (`exp_hybrid.py`, `results/hybrid/`)
+
+A fixed DCT codec (keep the lowest 16 or 32 DCT coefficients per channel, step 2.0, entropy-coded) carries the waveform.
+A learned codec (same body as the main sweep) encodes only the residual x − dct(x); the decoder outputs
+dct(x) + dec(code), and the loss is applied to the full reconstruction. Rate = DCT base entropy + residual
+modeled rate. Judges are the main sweep's seed-0 judges. **10 subjects**, single trial.
+
+| variant | bpp | MSE | NICE | lin | clf |
+|---|---|---|---|---|---|
+| DCT keep 16 alone | 0.073 | 0.498 | 13.7 | 11.7 | 7.0 |
+| + residual fid (λ 0.5) | 0.123 | 0.408 | 16.0 | 14.0 | 12.5 |
+| **+ residual NZ (λ 0.5)** | **0.141** | **0.428** | **20.0** | 17.9 | **23.3** |
+| + residual NZ feat (λ 0.5) | 0.172 | 0.437 | 20.6 | 18.7 | 25.1 |
+| + residual NZ feat (λ 0.05) | 0.272 | 0.404 | 20.8 | 18.7 | 25.8 |
+| DCT keep 32 alone | 0.147 | 0.449 | 16.0 | 14.2 | 13.3 |
+| + residual NZ (λ 0.5) | 0.191 | 0.415 | 19.7 | 17.2 | 22.3 |
+| pure learned fid (best) | 0.148 | 0.664 | 14.3 | 13.3 | 11.1 |
+| pure learned NZ (λ 0.05) | 0.169 | 0.717 | 19.6 | 18.9 | 22.5 |
+
+Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp):
+
+| hybrid point | vs DCT envelope: ΔMSE / ΔNICE / Δclf | vs pure NZ: ΔMSE / ΔNICE / Δclf |
+|---|---|---|
+| DCT16 + fid residual (0.12 bpp) | +0.035 / −0.4 (4/10) / +3.0 (9/10) | −0.32 / −3.4 / −9.8 |
+| **DCT16 + NZ residual (0.14 bpp)** | +0.077 / **+3.0 (10/10)** / **+10.9 (10/10)** | **−0.29 (10/10) / +0.6 (10/10)** / +0.9 (6/10) |
+| DCT16 + NZ-feat residual (0.17 bpp) | +0.107 / +2.7 (10/10) / +10.3 (10/10) | −0.28 (10/10) / +1.0 (10/10) / +2.6 (8/10) |
+| DCT32 + NZ residual (0.19 bpp) | +0.093 / +1.4 (10/10) / +6.5 (10/10) | −0.30 (10/10) / +0.2 (5/10) / −0.3 (5/10) |
+
+- **The weak-fidelity problem is mostly solved.** The hybrid's MSE (0.40–0.44) is 0.3 lower than the
+  pure learned codec (10/10 subjects) and within 0.08–0.11 of DCT at the same rate. Its task scores stay
+  at or above pure NeuroZip. It is no longer a trade between "looks like the signal" and "decodes like the
+  signal".
+- **The gain is the task term, not the architecture.** A fidelity-trained residual on the same DCT base
+  is ≈ DCT on NICE (−0.4) and only modestly better on the classifier. The NZ residual adds +3 NICE and
+  +11 classifier points over DCT at matched rate, 10/10 subjects.
+- **A coarser base is better.** Keep-16 (≈ the 0–8 Hz band) + NZ residual beats keep-32 + NZ residual
+  at lower rate. Letting the task-aware layer own more of the spectrum pays off.
+- **Practical reading:** a lab can store a standard, decodable DCT layer and add a small NeuroZip
+  enhancement layer. Decoders without the model still get the DCT layer (MSE ~0.5).
 
 **Edge / CPU** (`results/edge_*.json`, 1 thread):
 
@@ -245,8 +303,8 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
 
 - The conv-autoencoder family is a **poor fidelity codec** for EEG: single-trial MSE ~0.7 where DCT gets
   0.28 at the same rate, and more latent channels or epochs don't fix it (`diag/fid_capacity.py`). This is
-  why DCT is now a required baseline. NeuroZip still wins on task metrics, but a stronger fidelity backbone
-  is open work.
+  why DCT is now a required baseline. Largely resolved by the DCT-base + NZ-residual hybrid (item 9):
+  MSE 0.43 at 0.14 bpp with better task scores than the pure codec.
 - Category-classifier judge: undecodable from single trials, so it gives no signal (original) or harmful signal (fixed head).
 - fMRI: no single-trial advantage at moderate rates; PCA is strong.
 - MEG held-out classifier: chance (too few repetitions).
@@ -262,8 +320,12 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
 
 ## Open items
 
-- Seeds 1–2 replication (running), architecture subjects 3 and 6, LOSO folds 5/8/10: tables update in place.
+- Done: seeds 0–1 on all 10 subjects (seed 2 on 5), architecture on 3 subjects, LOSO on 4 folds
+  (sub-02/05/08/10). Remaining LOSO folds are optional.
+- Done (2026-12-01): VQ vs RQ on 10 subjects; DCT-base + NZ-residual hybrid on 10 subjects.
+- Next: hybrid with an RQ residual (fixed-length enhancement layer), a residual decoder conditioned on
+  the base layer, hybrid on MEG.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
-- iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, a stronger fidelity backbone
-  (transform + learned residual), entropy-coded RVQ indices.
+- iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices
+  (worth ≤ 8%).
 - archy disk: `data_fmri_full/` is 86 GB; its `parts/` download chunks (43 GB) can be deleted.

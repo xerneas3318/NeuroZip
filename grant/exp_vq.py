@@ -7,7 +7,7 @@ Rate: fixed-length bits = depth*32*log2(K)/15750 per sample, and the empirical-e
 code indices on the test single trials (what an adaptive entropy coder would achieve).
 Results: grant/results/vq/<subject>.json
 """
-import math, sys, time, torch
+import math, os, sys, time, torch
 import numpy as np
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -16,6 +16,9 @@ import nzlab as L
 CONFIGS = [("VQ K16", 1, 16), ("VQ K256", 1, 256), ("VQ K4096", 1, 4096),
            ("RQ 16x2", 2, 16), ("RQ 16x3", 3, 16), ("RQ 64x2", 2, 64),
            ("RQ 256x2", 2, 256), ("RQ 256x4", 4, 256)]
+if os.environ.get("NZ_VQ_CONFIGS"):   # e.g. "VQ K256,RQ 16x2" for the 10-subject replication
+    _keep = os.environ["NZ_VQ_CONFIGS"].split(",")
+    CONFIGS = [c for c in CONFIGS if c[0] in _keep]
 
 
 def entropy_bpp(m, x, n_samples):
@@ -33,7 +36,8 @@ def entropy_bpp(m, x, n_samples):
 
 for subj in sys.argv[1:]:
     out = L.RESULTS / "vq" / f"{subj}.json"
-    if out.exists():
+    prev = L.json.loads(out.read_text()) if out.exists() else {}
+    if "secs" in prev or (prev and all(c[0] in prev and len(prev[c[0]]) == 3 for c in CONFIGS)):
         continue
     t0 = time.time()
     d = L.load_dataset(subj, extra_views=False)
@@ -43,8 +47,10 @@ for subj in sys.argv[1:]:
          "lin": L.train_judge(L.LinearJudge(C, T), d, "img", 12, lr=1e-4, wd=1e-2, seed=200)}
     clf = L.train_classifier(d, seed=300)
     xv = {v: x for v, (x, _) in d["views"].items()}
-    res = {"raw": L.evaluate_recon(xv, d, J, clf, None, hold_views=d["holdout_views"])}
+    res = prev or {"raw": L.evaluate_recon(xv, d, J, clf, None, hold_views=d["holdout_views"])}
     for name, depth, K in CONFIGS:
+        if name in res and len(res[name]) == 3:
+            continue
         L.seed_all(0)
         make = lambda: L.RVQCodec(C, T, depth=depth, K=K)
         base = L.train_codec(make(), d, 0, (), 5, seed=0, rvq=True)

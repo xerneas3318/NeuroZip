@@ -15,6 +15,10 @@ and metrics.
 | `prep_meg.py` | WS4 | THINGS-MEG: fetch stimuli, compute CLIP features with the exact model the EEG release used (verified) |
 | `fmri/` | WS4 | THINGS-fMRI transfer |
 | `analyze_arch.py` | WS3 | tables for exp_arch / exp_pooled / exp_edge |
+| `exp_feat.py` | WS3 | label-free feature matching vs CLIP-image judge vs fidelity, all subjects |
+| `exp_vq.py` | WS3 | VQ-VAE (one codebook) vs RQ-VAE (residual codebooks) x fid / NZ / NZ-feat; fixed and entropy rate, codebook usage |
+| `exp_hybrid.py` | WS3 | DCT base layer + learned NeuroZip residual layer (stronger fidelity backbone) |
+| `analyze_hybrid.py` | WS3 | tables + paired tests for exp_hybrid / exp_vq -> `results/HYBRID_VQ_SUMMARY.md` |
 
 ## Protocol (every learned comparison)
 
@@ -45,7 +49,10 @@ export NZ_DATA_ON_CPU=1                               # keep train sets in pinne
 .venv/bin/python grant/prep_meg.py && .venv/bin/python grant/exp_rd.py --modality meg --subjects sub-01 sub-02 sub-03 sub-04 --tag _meg
 .venv/bin/python grant/exp_edge.py                    # CPU / int8 characterization
 python grant/analyze_rd.py; RD_TAG=_wide python grant/analyze_rd.py; RD_TAG=_meg python grant/analyze_rd.py
-python grant/analyze_arch.py
+.venv/bin/python grant/exp_feat.py sub-01 ... sub-10    # feature matching, all subjects
+NZ_VQ_CONFIGS="VQ K256,RQ 16x2,VQ K4096,RQ 16x3,RQ 256x4" .venv/bin/python grant/exp_vq.py sub-01 ... sub-10
+.venv/bin/python grant/exp_hybrid.py sub-01 ... sub-10  # needs exp_rd seed-0 judges
+python grant/analyze_arch.py; python grant/analyze_hybrid.py
 ```
 
 ## Data facts worth knowing

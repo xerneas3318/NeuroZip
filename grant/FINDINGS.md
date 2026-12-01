@@ -28,9 +28,10 @@ Figures: `grant/figures/`.
    1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
    keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
    NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE, 3 subjects).
-7. **The judge can be gamed.** Training through a different (NICE) judge transferred on one subject and
-   collapsed independent decodability on another while raising its own judge's score. The attention judge
-   never did this. Independent evaluators are mandatory.
+7. **The judge can be gamed, and label-free feature matching fixes it.** Training through a NICE judge with
+   the CLIP-target loss collapsed independent decodability on one subject while raising its own score.
+   The same judge with feature matching gave the best results on every independent evaluator.
+   Independent evaluators (including a different-seed copy of the judge) are mandatory.
 8. **A claim in the proposal needs correcting.** "Preserved signal localized to the N170 window
    (p < 0.001)" does not replicate. The hackathon figure used a time axis shifted by 200 ms (the release's
    epochs are 0–996 ms post-onset), and on single trials across 10 subjects the effect is a gradual shift
@@ -103,10 +104,33 @@ with the now-independent attention, linear and classifier evaluators:
 
 On sub-05 the codec raised its own judge's score while destroying what every other decoder can read:
 adversarial gaming of a small BatchNorm conv judge. The attention-projector judge never did this
-(10/10 subjects improve under all three independent evaluators). Consequences for the paper: the judge
-is a design choice that must be validated, independent evaluators are mandatory rather than optional, and
-label-free feature matching / multi-judge objectives are candidates for robustness. Ensembles of
-judges, or gradient/feature-space regularizers, are the obvious next experiment.
+(10/10 subjects improve under all three independent evaluators).
+
+**Fix (`diag/robust_judge.py`, λ=0.15):** same NICE judge, three objectives, plus a *second* NICE decoder
+with a different seed as an extra independent evaluator.
+
+| subject | training objective | bpp | NICE (judge) | NICE #2 (indep.) | attention | linear | classifier |
+|---|---|---|---|---|---|---|---|
+| sub-05 | fid | 0.076 | 10.9 | 10.9 | 10.5 | 10.5 | 6.8 |
+| sub-05 | via_nice | 0.093 | 11.4 | 6.9 | 2.7 | 5.5 | 1.0 |
+| sub-05 | via_nice_feat | 0.147 | 17.4 | 17.5 | 18.3 | 16.7 | 18.8 |
+| sub-05 | via_attn+nice | 0.096 | 16.7 | 16.5 | 17.9 | 14.1 | 13.4 |
+| sub-01 | fid | 0.114 | 11.6 | 11.6 | 10.1 | 10.4 | 5.0 |
+| sub-01 | via_nice | 0.127 | 17.3 | 17.4 | 12.6 | 14.1 | 8.8 |
+| sub-01 | via_nice_feat | 0.172 | 17.8 | 17.9 | 16.6 | 17.0 | 13.7 |
+| sub-01 | via_attn+nice | 0.135 | 17.2 | 17.4 | 18.8 | 15.8 | 12.8 |
+
+- CLIP-target loss through NICE: gaming reproduces on sub-05, and the second NICE (same architecture,
+  different seed) also collapses (6.9), so the codec exploits the specific judge weights, not the
+  architecture family.
+- **Label-free feature matching through the same NICE judge removes the gaming entirely** and is the best
+  objective on both subjects under every independent evaluator (sub-05: attention 18.3, linear 16.7,
+  classifier 18.8 vs fidelity 10.5 / 10.5 / 6.8). It does spend more rate at the same λ (0.147 vs 0.093 bpp),
+  but fidelity tops out at ~13–14% NICE at any rate in the 10-subject sweep, so rate does not explain the gap.
+- An attention+NICE ensemble also prevents the collapse, but is weaker than feature matching.
+
+Recommendation: make feature matching (or a judge ensemble) the default objective and always report a
+same-architecture different-seed judge as a gaming check.
 
 ## WS3: architecture and deployment range
 
@@ -134,14 +158,28 @@ All vs their own fidelity control at matched training. Mean of 3 subjects (sub-0
 Post-training int8 reproduces 92–96% of integer codes exactly; bit-exact deployment needs
 quantization-aware training (next step).
 
-## WS1 cross-subject (leave-one-subject-out)
+## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
-Subject-adapter judge (shared body + per-subject 63×63 input layer): zero-shot on a new subject 7.6%
-single-trial top-5; fitting **only** the new subject's 63×63 layer on their calibration data doubles it to
-14.0% (own fully trained judge: 20.7%). A NeuroZip codec trained on the other 9 subjects keeps the new
-subject's decodable content nearly as well as one trained on them: NICE 15.9 vs 16.9, classifier 15.2
-vs 17.2, while the pooled fidelity codec gets 14.6 / 10.3 (held-out sub-02; more folds in
-`ARCH_SUMMARY.md`).
+**Judge.** A shared judge body with a per-subject 63×63 input layer, trained on 9 subjects. Zero-shot on
+the held-out subject (mean of the 9 layers): 4.6–11.1% single-trial top-5. Fitting **only** the new
+subject's 63×63 layer on their calibration (train-split) data raises that to 10.8–15.5% in every fold;
+their own fully trained judge gets 17.4–29.7%. Cross-subject decoding is limited by the judge, as Rian's
+LOSO found; a 4k-parameter calibration recovers about half the gap.
+
+**Codec.** A NeuroZip codec trained on the other 9 subjects, applied to the held-out person and scored with
+*that person's own* independent evaluators, beats an equally pooled fidelity codec on NICE in 8/8
+fold×rate cells (+0.7 to +2.6 pts) and on the held-out classifier in 7/8 (+1.2 to +10.2). That is well
+below the within-subject gain (own NeuroZip vs own fidelity: +5.3 to +5.9 NICE, +11.0 to +11.6 classifier, 4 folds), so a
+**per-person NeuroZip codec is worth training**; the cheap fix to test next is fine-tuning the pooled codec
+with the calibrated subject layer. The first fold (sub-02) was the most favourable; the 4-fold mean
+replaces it.
+
+| (mean of 4 folds, λ=0.005) | NICE top-5 | classifier top-1 |
+|---|---|---|
+| pooled fidelity (trained on 9 others) | 14.7 | 11.4 |
+| pooled NeuroZip (trained on 9 others) | 16.5 | 16.2 |
+| own fidelity | 14.9 | 13.7 |
+| own NeuroZip | 20.8 | 24.7 |
 
 ## WS4 modality transfer
 

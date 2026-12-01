@@ -59,7 +59,7 @@ def load_judges(subj, C, T):
 def main(subj):
     out = L.RESULTS / ("hybrid" + RTAG) / f"{subj}.json"
     res = L.json.loads(out.read_text()) if out.exists() else {}
-    if "secs" in res:
+    if "secs" in res and all(f"dct{k}_{st}" in res for k, st in BASES):
         return
     t0 = time.time()
     d = L.load_dataset(subj, MOD)

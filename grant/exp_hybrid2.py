@@ -6,6 +6,7 @@
   rq       : fixed-length residual: RQ-VAE 256x4 on the residual (0.065 bpp + base)
   rq2      : RQ-VAE 256x2 on the residual (0.033 bpp + base)
   h16      : tiny residual codec (hidden 16, ~35k params) for the edge
+  cond_rq  : RQ 256x4 residual + the conditioned post-filter (fully fixed-length enhancement layer)
 Each: fid / nz (CLIP-image judge) / nz_feat, shared fidelity warm start, same steps as exp_hybrid.
 Results: grant/results/hybrid2/<subject>.json
 """
@@ -57,10 +58,30 @@ class RQHybrid(Hybrid):
         return b + rh, bpp + self.base_bpp
 
 
+class CondRQHybrid(RQHybrid):
+    """RQ residual + the base-conditioned decoder-side post-filter."""
+    def __init__(self, inner, dct, base_bpp, C, h=64):
+        super().__init__(inner, dct, base_bpp)
+        self.post = nn.Sequential(nn.Conv1d(2 * C, h, 7, padding=3), nn.GELU(), nn.Conv1d(h, C, 1))
+        nn.init.zeros_(self.post[2].weight); nn.init.zeros_(self.post[2].bias)
+
+    def forward(self, x, d_use=None):
+        with torch.no_grad():
+            b = self.dct.roundtrip(x)[0]
+        rh, commit = self.inner(x - b, d_use)
+        return b + rh + self.post(torch.cat([b, rh], 1)), commit
+
+    @torch.no_grad()
+    def roundtrip(self, x, d_use=None):
+        b = self.dct.roundtrip(x)[0]
+        rh, bpp = self.inner.roundtrip(x - b, d_use)
+        return b + rh + self.post(torch.cat([b, rh], 1)), bpp + self.base_bpp
+
+
 def main(subj):
     out = L.RESULTS / "hybrid2" / f"{subj}.json"
     res = L.json.loads(out.read_text()) if out.exists() else {}
-    if "secs" in res:
+    if "secs" in res and all(v in res and len(res[v]) == 3 for v in VARIANTS):
         return
     t0 = time.time()
     d = L.load_dataset(subj)
@@ -91,6 +112,7 @@ def main(subj):
         "rq": (lambda: RQHybrid(L.RVQCodec(C, T, depth=4, K=256), dct, base_bpp), True),
         "rq2": (lambda: RQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp), True),
         "h16": (lambda: Hybrid(L.Codec(C, T, hidden=16), dct, base_bpp), False),
+        "cond_rq": (lambda: CondRQHybrid(L.RVQCodec(C, T, depth=4, K=256), dct, base_bpp, C), True),
     }
     for var in VARIANTS:
         if var in res and len(res[var]) == 3:

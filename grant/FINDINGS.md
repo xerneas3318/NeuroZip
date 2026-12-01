@@ -48,8 +48,11 @@ Figures: `grant/figures/`.
    beats every pure NZ point on all three metrics (best 0.72 / 19.6 / 22.5, 10/10 subjects lower MSE and
    higher NICE). Against DCT at the same rate it is +3.0 NICE and +10.9 classifier points (10/10), for
    +0.08 MSE. The fidelity-only residual gains nothing over DCT, so the task term is doing the work.
-   It replicates with a second codec seed (NICE 20.1 / clf 22.2; NZ − fid +2.2 to +5.3 NICE, 10/10). A
-   fixed-length RQ residual (no entropy coder) and a 35k-parameter residual codec keep most of it.
+   It replicates with a second codec seed (NICE 20.1 / clf 22.2; NZ − fid +2.2 to +5.3 NICE, 10/10).
+   **Best configuration so far:** a fixed-length RQ residual plus a decoder-side post-filter that sees the
+   DCT layer. With feature matching it gives NICE 20.6, clf 25.6, MSE 0.43 at a fixed 0.138 bpp (~116×).
+   That is the same task score as the entropy-coded residual at 20% fewer bits, and +3.6 NICE / +14.1 clf
+   over DCT at matched rate (10/10). A 35k-parameter residual keeps ~93% of the gain.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -268,8 +271,20 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
 | RQ 256×2 (fixed 0.106) | 0.106 | 0.42–0.47 | 14.8 / 13.0 / 9.4 | 18.5 / 17.0 / 19.5 | 18.9 / 17.3 / 20.3 |
 | h16 (34.7k params) | 0.096–0.136 | 0.45–0.47 | 14.2 / 12.3 / 7.5 | 17.9 / 16.2 / 18.1 | 18.4 / 17.0 / 19.4 |
 
-- A decoder-side post-filter that sees the DCT base and the residual decode is a small free win: ~0.02
-  lower MSE, ~5–7% lower rate, equal or better task scores (lin +0.7 to +1.1). It costs no bits and is worth keeping.
+- A decoder-side post-filter that sees the DCT base and the residual decode is a small free win.
+  **Confirmed on 10 subjects:** MSE −0.022 (10/10, p = 0.002), rate −6%, linear probe +1.0 (10/10), NICE
+  and clf equal or slightly up. It costs no bits and is worth keeping.
+- **Post-filter + RQ 256×4 residual, 10 subjects** (`cond_rq`, fixed 0.138 bpp):
+
+  | objective | MSE | NICE | lin | clf | vs DCT at matched rate (NICE / clf) |
+  |---|---|---|---|---|---|
+  | fid | 0.391 | 16.3 | 14.2 | 10.8 | |
+  | NZ | 0.420 | 20.3 | 19.0 | 23.8 | +3.3 / +12.2 (10/10, 10/10) |
+  | NZ-feat | 0.434 | **20.6** | **19.7** | **25.6** | +3.6 / +14.1 (10/10, 10/10) |
+
+  Against the entropy-coded scalar residual, NZ is +0.27 NICE (9/10, p = 0.01) at slightly lower rate. NZ-feat
+  is equal on NICE (p = 0.92), +1.0 lin (10/10) and +0.5 clf, at 0.138 vs 0.172 bpp. A fully fixed-length
+  enhancement layer is not a compromise.
 - A **fixed-length** RQ enhancement layer matches the entropy-coded scalar residual (NZ: 19.0 vs 19.3
   NICE at the same rate). The whole hybrid then needs only the DCT entropy coder plus fixed-width indices.
 - The **35k-parameter** residual codec keeps ~93% of the NZ gain (17.9 vs 19.3 NICE; fid 14.2) at
@@ -327,8 +342,12 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
 DCT keep 16 / step 2 base + NZ residual (λ 0.5): 0.114 bpp, MSE 0.361, NICE 16.6 (NZ-feat 0.117 / 0.378 / 16.9).
 Against the MEG DCT envelope at the same rate: **MSE −0.08 (4/4), NICE +1.2 (NZ-feat 4/4)**. Against the
 pure MEG NZ codec: MSE −0.11 (4/4), NICE +1.4 (4/4), but linear-probe −2.1. At higher rate (keep-32
-base, 0.21 bpp) the hybrid loses to DCT (NICE −2.5, 0/4). On MEG, fine DCT quantization (step 1.0) is
-already strong above ~0.15 bpp. The hybrid's advantage is real but confined to ~0.1 bpp (~140×), and smaller than on EEG.
+base at step 2, 0.21 bpp) the hybrid loses to DCT (NICE −2.5, 0/4). The base was the problem. **With a finer
+base (keep 16, step 1.0)** + NZ residual λ 0.5: 0.185 bpp, MSE 0.229, NICE 20.9, lin 13.1 (base alone 0.159 /
+0.362 / 18.8). Against the DCT envelope at matched rate: **MSE −0.078 (4/4), NICE +1.7 (3/4; NZ-feat 4/4),
+lin +1.4**. On MEG the hybrid beats DCT on both fidelity and decodability at ~0.11 and ~0.19 bpp, but its
+task gain over the fidelity-trained residual is uneven across subjects (NICE −0.4 to +3.7). The MEG
+effect is real but smaller than on EEG.
 
 ## Negative results / things that did not work
 
@@ -370,7 +389,9 @@ already strong above ~0.15 bpp. The hybrid's advantage is real but confined to ~
 - Done (2026-12-01): VQ vs RQ on 10 subjects; DCT-base + NZ-residual hybrid on 10 subjects.
 - Done: hybrid seed replication (10 subjects), hybrid v2 variants (conditioned post-filter, RQ, h16),
   hybrid on MEG, CLIP-free judge / Noise2Noise / random-judge controls (negative).
-- Next: hybrid with the conditioned post-filter + RQ residual on all 10 subjects; a finer MEG base (step 1.0).
+- Done: conditioned post-filter + RQ residual on all 10 subjects; MEG with a finer base.
+- Next: quantization-aware int8 for the hybrid's residual codec; hybrid with the post-filter on MEG;
+  a per-subject choice of base layer.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices
   (worth ≤ 8%).

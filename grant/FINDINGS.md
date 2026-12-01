@@ -31,6 +31,8 @@ Figures: `grant/figures/`.
    1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
    keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
    NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE, 3 subjects).
+   VQ-VAE vs RQ-VAE at matched bits is a tie. Fixed-length RQ codes (no entropy model) match the
+   entropy-coded scalar codec at ~245×, and with feature matching hit raw-level classifier accuracy.
 7. **The judge can be gamed, and label-free feature matching fixes it.** Training through a NICE judge with
    the CLIP-target loss collapsed independent decodability on one subject while raising its own score.
    The same judge with feature matching gave the best results on every independent evaluator.
@@ -165,6 +167,32 @@ All vs their own fidelity control at matched training. Mean of 3 subjects (sub-0
 | **capacity** (hidden 16→256) | 35k → 4.4M params: NICE 17.7 → 18.9, clf 17.8 → 20.0 (fidelity 12.2 → 13.2). A 35k-parameter codec keeps ~94% of the full model's task score. |
 | **training-set size** | 4k epochs: NZ 11.1 vs fid 11.9 (no benefit, slightly worse); 16k: 16.7 vs 13.0; 66k: 18.8 vs 13.8. The task term needs data (the fMRI agent hit the same memorization wall). |
 | **higher-capacity latent** (128 ch, stopped after 2 subjects) | rate rises to 0.86 bpp but single-trial MSE stays ≈0.72; NZ retrieval is flat from 0.12 to 0.79 bpp. The decodable content fits in ~0.06–0.15 bpp. |
+
+### VQ-VAE vs RQ-VAE codebooks (`exp_vq.py`, `results/vq/`)
+
+Same codec body, discrete bottleneck only (EMA codebooks, dead-code reset). One fidelity warm start
+per config, then three branches with identical steps: **fid** (MSE only), **nz** (CLIP-image judge,
+λ_task 3.0), **nz_feat** (label-free feature matching). Mean of sub-01/03/06, single trial.
+Rate is fixed-length (log2 K bits per latent step per stage), with no entropy model. Compression = 16 / bpp vs fp16.
+Uncompressed: NICE 20.7 / lin 16.8 / clf 20.3.
+
+| codebook | bits/step | bpp | ratio | fid NICE / lin / clf | nz NICE / lin / clf | nz_feat NICE / lin / clf |
+|---|---|---|---|---|---|---|
+| VQ K=16 | 4 | 0.008 | ~2000× | 6.8 / 6.6 / 2.0 | 12.1 / 10.6 / 6.4 | 12.4 / 11.7 / 6.2 |
+| VQ K=256 | 8 | 0.016 | ~980× | 8.0 / 7.6 / 3.0 | 14.4 / 13.2 / 9.7 | 14.9 / 14.3 / 11.3 |
+| RQ 16×2 | 8 | 0.016 | ~980× | 7.9 / 7.6 / 2.7 | 14.7 / 13.7 / 10.6 | 15.3 / 14.4 / 11.5 |
+| VQ K=4096 | 12 | 0.024 | ~655× | 9.2 / 8.7 / 4.2 | 16.2 / 15.1 / 12.5 | 16.5 / 16.3 / 14.4 |
+| RQ 16×3 | 12 | 0.024 | ~655× | 8.7 / 8.2 / 3.6 | 15.7 / 14.8 / 12.4 | 16.8 / 15.9 / 14.1 |
+| RQ 64×2 | 12 | 0.024 | ~655× | 9.0 / 8.7 / 3.9 | 16.0 / 14.9 / 12.7 | 16.6 / 16.0 / 13.9 |
+| RQ 256×2 | 16 | 0.033 | ~490× | 10.0 / 9.1 / 4.4 | 16.7 / 15.7 / 14.3 | 17.3 / 17.1 / 16.6 |
+| RQ 256×4 | 32 | 0.065 | ~245× | 11.8 / 10.9 / 6.5 | 17.8 / 17.4 / 17.4 | **18.5 / 18.3 / 20.8** |
+
+For reference, on the same 3 subjects: the scalar NZ codec (entropy-coded) reaches 18.1 / 17.7 / 17.2 at 0.067 bpp and 18.7 / 18.0 / 18.7 at 0.236 bpp. The best scalar fidelity codec reaches 13.7 NICE, and DCT 12.5 NICE at 0.073 bpp.
+
+- **The task term dominates the quantizer choice.** At every rate, nz beats fid by 5–7 NICE points and 3–4× on the classifier. Feature matching adds a further 0.3–1.1 NICE and up to 3.4 classifier points at identical (fixed) rate, so the rate caveat from item 5 does not apply here.
+- **VQ vs RQ at matched bits is a tie.** 8 bits/step: RQ 16×2 is +0.4 NICE over VQ 256. 12 bits/step: RQ 16×3 / 64×2 are within ±0.3 of VQ 4096. Classifier scores agree to within 1 point (3 subjects, so these differences are noise). RQ wins on engineering: it needs 32–128 codewords instead of 256–4096, and its depth is a natural progressive bitstream.
+- **Discrete codes match the scalar codec with no entropy model.** RQ 256×4 nz has fixed-length codes and lands on the scalar NZ point at the same rate (17.8 vs 18.1 NICE, 17.4 vs 17.2 clf). With feature matching it *exceeds* it (clf 20.8, ≈ raw 20.3). Entropy coding the indices would save only 2–8%: codebook usage is 100% and near-uniform (`bpp_entropy` vs `bpp_fixed`).
+- **The extreme-rate regime.** At ~980× (VQ 256 / RQ 16×2, nz_feat) NICE is 15, above the best *scalar fidelity* codec at any rate (13.7) and above DCT at 4.5× the bits. At ~2000× (one 4-bit code per 32 ms latent step) NZ still holds 12 NICE, ~60% of raw, while fidelity VQ is down to 6.8.
 
 **Edge / CPU** (`results/edge_*.json`, 1 thread):
 

@@ -33,3 +33,9 @@ Thumbs.db
 # Local-only
 /tmp/
 *.tmp
+
+# grant workstream artifacts (regenerate with grant/*.py)
+grant/ckpt/
+data_meg/
+data_fmri*/
+grant/results/**/*.npz

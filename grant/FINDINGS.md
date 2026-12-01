@@ -27,8 +27,11 @@ Figures: `grant/figures/`.
 6. **Edge to scale:** a 35k-parameter (46 KB int8) codec keeps nearly all of the benefit; it encodes
    1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
    keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
-   NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE).
-7. **A claim in the proposal needs correcting.** "Preserved signal localized to the N170 window
+   NeuroZip reaches **~1000×** while keeping ~71% of raw single-trial decodability (NICE, 3 subjects).
+7. **The judge can be gamed.** Training through a different (NICE) judge transferred on one subject and
+   collapsed independent decodability on another while raising its own judge's score. The attention judge
+   never did this. Independent evaluators are mandatory.
+8. **A claim in the proposal needs correcting.** "Preserved signal localized to the N170 window
    (p < 0.001)" does not replicate. The hackathon figure used a time axis shifted by 200 ms (the release's
    epochs are 0–996 ms post-onset), and on single trials across 10 subjects the effect is a gradual shift
    of fidelity toward the first ~300 ms (strongest ~80–130 ms), not an N170-specific effect. The
@@ -86,20 +89,39 @@ Figure: `figures/rd_curves.png`.
   Random-window nulls are confounded by the ramp, so read this as "fidelity is shifted toward the early
   evoked response", not as an N170-specific effect.
 
+### Judge-swap control: the judge can be gamed (`diag/swap_judge.py`)
+
+Training NeuroZip *through the NICE decoder* instead of the attention projector (λ=0.15), then scoring
+with the now-independent attention, linear and classifier evaluators:
+
+| subject | codec | NICE (now the training judge) | attention | linear | classifier |
+|---|---|---|---|---|---|
+| sub-01 | fidelity | 11.5 | 9.6 | 10.3 | 4.7 |
+| sub-01 | NZ via NICE | 17.6 | 11.2 | 14.0 | 8.2 |
+| sub-05 | fidelity | 11.1 | 10.1 | 10.9 | 5.9 |
+| sub-05 | NZ via NICE | 14.1 | **3.4** | **7.5** | **1.2** |
+
+On sub-05 the codec raised its own judge's score while destroying what every other decoder can read:
+adversarial gaming of a small BatchNorm conv judge. The attention-projector judge never did this
+(10/10 subjects improve under all three independent evaluators). Consequences for the paper: the judge
+is a design choice that must be validated, independent evaluators are mandatory rather than optional, and
+label-free feature matching / multi-judge objectives are candidates for robustness. Ensembles of
+judges, or gradient/feature-space regularizers, are the obvious next experiment.
+
 ## WS3: architecture and deployment range
 
-All vs their own fidelity control at matched training. Numbers: sub-01 single trial (sub-03 and sub-06
-in `ARCH_SUMMARY.md` as they finish).
+All vs their own fidelity control at matched training. Mean of 3 subjects (sub-01/03/06), single trial;
+"NICE / lin / clf" = independent evaluators (top-5, top-5, top-1). Uncompressed EEG: 21.0 / 16.8 / 21.7.
 
 | extension | result |
 |---|---|
-| **multi-judge** (λ=0.05) | img 16.9 NICE / 13.8 clf; txt 15.6 / 11.1; img+txt+cls 17.0 / 14.3; **label-free feature matching 17.4 / 16.2** (fidelity 11.6 / 6.5). The 1,654-way category-classifier judge had **zero effect** (identical to fidelity). Likely cause, untested: it memorized the training epochs, so its cross-entropy gives ~zero gradient. |
-| **causal streaming** (λ=0.005) | NICE 15.4 vs causal fidelity 8.7 (non-causal NZ 16.4). Online frame-by-frame encoding with a 160 ms context buffer reproduces the offline integer codes (100% on M4, 99.997% on x86), 0.18 ms per 32 ms frame on one M4 core. |
-| **progressive** (one nested bitstream) | decode 4/8/16/32 of 32 channels: NICE 13.8 / 15.9 / 15.9 / 15.9 at 0.041–0.150 bpp. The task term makes the coarse prefix carry the meaning. |
-| **residual VQ (RQ-VAE style)** | depth 1 (0.016 bpp, ~1000×): NICE 13.0 vs fidelity-RVQ 6.7 (raw 18.3); depth 2 (485×): 14.8. Discrete residual codes are the route to >500×. |
-| **capacity** (hidden 16→256) | 35k → 4.4M params: NICE 15.7 → 16.7. Fidelity 10.2 → 11.1. Small codecs keep almost all of the benefit. |
-| **training-set size** | 4k epochs: NZ 10.1 vs fid 10.8 (no benefit); 16k: 14.7 vs 11.5; 66k: 16.5 vs 11.7. The task term needs data (the fMRI agent hit the same memorization wall). |
-| **higher-capacity latent** (128 ch, 4 subj → stopped at 2) | rate rises to 0.86 bpp but single-trial MSE stays ≈0.72; NZ retrieval is flat from 0.12 to 0.79 bpp. The decodable content fits in ~0.06–0.15 bpp. |
+| **multi-judge** (λ=0.05) | fidelity 13.9 / 13.0 / 9.9; CLIP-image judge 18.9 / 18.4 / 20.5; CLIP-text 18.4 / 17.0 / 18.3; img+txt+category 19.1 / 18.7 / 21.3; **label-free feature matching 19.5 / 19.8 / 23.6**. Feature matching spends slightly more rate at equal λ (0.198 vs 0.174 bpp) but still beats the image judge run at 0.236 bpp. The 1,654-way category-classifier judge had **zero effect** (identical to fidelity) because it never trained: chance accuracy on its own training epochs (0.1%), loss = ln 1654, and ~10⁴× less input gradient than the image judge (`diag/cls_gradient.py`). Retested with a scaled cosine head (`diag/cls_fixed.py`): it still cannot decode 1,654 concepts from single train trials (0.12% vs 0.06% chance), and now that it passes gradient it *hurts* (NICE 9.9 vs fidelity 11.8; img+cls 15.1 vs img alone ~16.9). Lesson: a judge must actually decode its target from single trials. A continuous CLIP target works where 1,654-way categories don't. |
+| **causal streaming** (λ=0.005) | NICE 17.4 vs causal fidelity 8.8, clf 17.3 vs 3.2 (non-causal NZ 18.8 / 20.2). Online frame-by-frame encoding with a 160 ms context buffer reproduces the offline integer codes (100% on M4, 99.997% on x86), 0.18 ms per 32 ms frame on one M4 core. |
+| **progressive** (one nested bitstream) | decode 4/8/16/32 of 32 latent channels: NICE 16.2 / 17.8 / 17.8 / 17.8 at 0.043–0.145 bpp (fidelity 9.4 → 11.9). Half the bits reach full quality: the task term puts the meaning in the coarse prefix. |
+| **residual VQ (RQ-VAE style)** | depth 1 (0.016 bpp, ~1000×): NICE 15.0 vs fidelity-RVQ 8.6, clf 11.0 vs 3.3; depth 2 (485×): 17.0 / 16.0, already ≈ the scalar codec at 0.17 bpp. Discrete residual codes are the route to >500×. |
+| **capacity** (hidden 16→256) | 35k → 4.4M params: NICE 17.7 → 18.9, clf 17.8 → 20.0 (fidelity 12.2 → 13.2). A 35k-parameter codec keeps ~94% of the full model's task score. |
+| **training-set size** | 4k epochs: NZ 11.1 vs fid 11.9 (no benefit, slightly worse); 16k: 16.7 vs 13.0; 66k: 18.8 vs 13.8. The task term needs data (the fMRI agent hit the same memorization wall). |
+| **higher-capacity latent** (128 ch, stopped after 2 subjects) | rate rises to 0.86 bpp but single-trial MSE stays ≈0.72; NZ retrieval is flat from 0.12 to 0.79 bpp. The decodable content fits in ~0.06–0.15 bpp. |
 
 **Edge / CPU** (`results/edge_*.json`, 1 thread):
 
@@ -140,7 +162,7 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
   0.28 at the same rate, and more latent channels or epochs don't fix it (`diag/fid_capacity.py`). This is
   why DCT is now a required baseline. NeuroZip still wins on task metrics, but a stronger fidelity backbone
   is open work.
-- Category-classifier judge: no effect (see above).
+- Category-classifier judge: undecodable from single trials, so it gives no signal (original) or harmful signal (fixed head).
 - fMRI: no single-trial advantage at moderate rates; PCA is strong.
 - MEG held-out classifier: chance (too few repetitions).
 

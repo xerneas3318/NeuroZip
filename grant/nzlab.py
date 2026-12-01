@@ -558,13 +558,18 @@ class LinearJudge(nn.Module):
 class ConceptClassifier(nn.Module):
     """Attention-projector body + linear head (train.py HoldoutClassifier)."""
 
-    def __init__(self, n_ch, n_classes, hidden=128, n_t=250):
+    def __init__(self, n_ch, n_classes, hidden=128, n_t=250, cosine_scale=None):
         super().__init__()
         self.body = make_attn_judge(n_ch, hidden=hidden, out_dim=hidden * 2, n_t=n_t)
         self.cls = nn.Linear(hidden * 2, n_classes)
+        self.cosine_scale = cosine_scale       # None = plain linear head (held-out classifier)
 
     def forward(self, x):
-        return self.cls(self.body(x))
+        h = self.body(x)
+        if self.cosine_scale is None:
+            return self.cls(h)
+        # cosine classifier: unit features x unit class weights, scaled (needed for many classes)
+        return self.cosine_scale * h @ F.normalize(self.cls.weight, dim=-1).t()
 
 
 def info_nce(a, b, temp=0.07):
@@ -628,11 +633,11 @@ def train_classifier(d, steps=4000, batch=256, K=5, seed=0, lr=3e-4):
     return freeze(clf)
 
 
-def train_train_classifier(d, epochs=6, batch=256, seed=0, lr=5e-4):
+def train_train_classifier(d, epochs=6, batch=256, seed=0, lr=5e-4, cosine_scale=None):
     """Category judge for multi-judge training: classify the 1,654 TRAIN
     concepts from train-split EEG (no test data involved)."""
     seed_all(seed)
-    clf = ConceptClassifier(d["C"], d["n_train_concepts"], n_t=d["T"]).to(DEV).train()
+    clf = ConceptClassifier(d["C"], d["n_train_concepts"], n_t=d["T"], cosine_scale=cosine_scale).to(DEV).train()
     opt = torch.optim.AdamW(clf.parameters(), lr=lr, weight_decay=1e-4)
     n = d["x_train"].shape[0]
     steps = epochs * math.ceil(n / batch)

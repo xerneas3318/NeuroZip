@@ -1,0 +1,10 @@
+{
+ "train_acc_raw": 0.00098,
+ "train_acc_recon": 0.00098,
+ "mse_loss": 0.57651,
+ "mse_grad_norm": 0.00027,
+ "cls_ce_x0.3_loss": 2.22328,
+ "cls_ce_x0.3_grad_norm": 0.0,
+ "img_cos_x3_loss": 2.70442,
+ "img_cos_x3_grad_norm": 0.00828
+}

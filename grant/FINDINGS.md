@@ -48,6 +48,8 @@ Figures: `grant/figures/`.
    beats every pure NZ point on all three metrics (best 0.72 / 19.6 / 22.5, 10/10 subjects lower MSE and
    higher NICE). Against DCT at the same rate it is +3.0 NICE and +10.9 classifier points (10/10), for
    +0.08 MSE. The fidelity-only residual gains nothing over DCT, so the task term is doing the work.
+   It replicates with a second codec seed (NICE 20.1 / clf 22.2; NZ − fid +2.2 to +5.3 NICE, 10/10). A
+   fixed-length RQ residual (no entropy coder) and a 35k-parameter residual codec keep most of it.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -251,6 +253,27 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
   at lower rate. Letting the task-aware layer own more of the spectrum pays off.
 - **Practical reading:** a lab can store a standard, decodable DCT layer and add a small NeuroZip
   enhancement layer. Decoders without the model still get the DCT layer (MSE ~0.5).
+- **Seed replication** (codec seed 1, DCT16 + residual λ 0.5, 10 subjects, `results/hybrid_s1/`):
+  fid 0.124 bpp / MSE 0.407 / NICE 16.2 / clf 11.6; NZ 0.143 / 0.428 / **20.1** / **22.2**; NZ-feat 0.172 /
+  0.438 / 20.7 / 24.2. Seed 0 vs seed 1 differ by ≤ 0.2 NICE and ≤ 1.1 clf. NZ − fid NICE per subject:
+  +2.2 to +5.3, 10/10.
+
+**Hybrid v2 variants** (`exp_hybrid2.py`, `results/hybrid2/`; DCT16 base, λ 0.5, sub-01/03/06):
+
+| residual layer | bpp | MSE | NICE / lin / clf (fid) | NICE / lin / clf (NZ) | NICE / lin / clf (NZ-feat) |
+|---|---|---|---|---|---|
+| scalar (reference) | 0.122–0.175 | 0.40–0.43 | 15.3 / 13.5 / 9.9 | 19.3 / 17.5 / 20.4 | 19.5 / 18.1 / 22.1 |
+| + base-conditioned post-filter | 0.118–0.163 | 0.38–0.41 | 15.2 / 13.4 / 9.1 | 19.1 / 18.2 / 20.6 | **19.6 / 19.2 / 23.0** |
+| RQ 256×4 (fixed 0.139) | 0.139 | 0.40–0.45 | 15.4 / 13.6 / 10.5 | 19.0 / 17.6 / 20.0 | 19.3 / 18.1 / 21.4 |
+| RQ 256×2 (fixed 0.106) | 0.106 | 0.42–0.47 | 14.8 / 13.0 / 9.4 | 18.5 / 17.0 / 19.5 | 18.9 / 17.3 / 20.3 |
+| h16 (34.7k params) | 0.096–0.136 | 0.45–0.47 | 14.2 / 12.3 / 7.5 | 17.9 / 16.2 / 18.1 | 18.4 / 17.0 / 19.4 |
+
+- A decoder-side post-filter that sees the DCT base and the residual decode is a small free win: ~0.02
+  lower MSE, ~5–7% lower rate, equal or better task scores (lin +0.7 to +1.1). It costs no bits and is worth keeping.
+- A **fixed-length** RQ enhancement layer matches the entropy-coded scalar residual (NZ: 19.0 vs 19.3
+  NICE at the same rate). The whole hybrid then needs only the DCT entropy coder plus fixed-width indices.
+- The **35k-parameter** residual codec keeps ~93% of the NZ gain (17.9 vs 19.3 NICE; fid 14.2) at
+  ~110×. That is a hybrid small enough for a microcontroller-class encoder.
 
 **Edge / CPU** (`results/edge_*.json`, 1 thread):
 
@@ -299,6 +322,14 @@ beats fidelity on single trials only above ~800× (+2.5 pts ridge, 27/27) and on
 trials almost everywhere (+4.7 pts). A plain PCA coder matches or beats both learned codecs on single
 trials. Concept-level CLIP text targets were used (image features don't cover the fMRI test images).
 
+### Hybrid on THINGS-MEG (`results/hybrid_meg/`, 4 subjects)
+
+DCT keep 16 / step 2 base + NZ residual (λ 0.5): 0.114 bpp, MSE 0.361, NICE 16.6 (NZ-feat 0.117 / 0.378 / 16.9).
+Against the MEG DCT envelope at the same rate: **MSE −0.08 (4/4), NICE +1.2 (NZ-feat 4/4)**. Against the
+pure MEG NZ codec: MSE −0.11 (4/4), NICE +1.4 (4/4), but linear-probe −2.1. At higher rate (keep-32
+base, 0.21 bpp) the hybrid loses to DCT (NICE −2.5, 0/4). On MEG, fine DCT quantization (step 1.0) is
+already strong above ~0.15 bpp. The hybrid's advantage is real but confined to ~0.1 bpp (~140×), and smaller than on EEG.
+
 ## Negative results / things that did not work
 
 - The conv-autoencoder family is a **poor fidelity codec** for EEG: single-trial MSE ~0.7 where DCT gets
@@ -308,6 +339,20 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
 - Category-classifier judge: undecodable from single trials, so it gives no signal (original) or harmful signal (fixed head).
 - fMRI: no single-trial advantage at moderate rates; PCA is strong.
 - MEG held-out classifier: chance (too few repetitions).
+- **A CLIP-free, repetition-contrastive judge does not train** (`exp_ssl.py`). InfoNCE between two single
+  trials of the same image, or a trial vs the mean of its other 3 repetitions (temperatures 0.07–0.2,
+  batches 64–256), stays exactly at ln(batch) and gives chance test identification (0.5% vs CLIP judge
+  97.5% split-half). Same-image single trials are barely more similar than different-image ones (cosine 0.033
+  vs 0.019, sub-01). With 4 repetitions per image there is not enough signal to bootstrap a judge. CLIP's
+  semantic structure is what makes the judge learnable.
+- **Noise2Noise compression collapses** (`exp_n2n.py`, 3 subjects). Training the codec to reconstruct a
+  different repetition (or the mean of the others) makes it output a near-stimulus-independent evoked
+  waveform: 0.013 bpp, NICE 5.4 (fidelity codec 11.7). It looks excellent on MSE to the ERP (0.019) and is
+  useless for decoding. Added to CLIP feature matching it saves 17% rate (0.083 vs 0.100 bpp), but loses
+  0.5 NICE and 4.2 classifier points. Given the flat NZ rate curve, that is a different operating point, not a gain.
+- **An untrained judge does nothing** (`feat_rand`, 3 subjects): feature matching through a frozen random
+  network = fidelity (NICE 11.8 vs 11.7, clf 6.7 vs 6.3). The benefit comes from what the judge has
+  learned, not from a perceptual-loss-style architectural prior.
 
 ## Suggested edits to the proposal / paper text
 
@@ -323,8 +368,9 @@ trials. Concept-level CLIP text targets were used (image features don't cover th
 - Done: seeds 0–1 on all 10 subjects (seed 2 on 5), architecture on 3 subjects, LOSO on 4 folds
   (sub-02/05/08/10). Remaining LOSO folds are optional.
 - Done (2026-12-01): VQ vs RQ on 10 subjects; DCT-base + NZ-residual hybrid on 10 subjects.
-- Next: hybrid with an RQ residual (fixed-length enhancement layer), a residual decoder conditioned on
-  the base layer, hybrid on MEG.
+- Done: hybrid seed replication (10 subjects), hybrid v2 variants (conditioned post-filter, RQ, h16),
+  hybrid on MEG, CLIP-free judge / Noise2Noise / random-judge controls (negative).
+- Next: hybrid with the conditioned post-filter + RQ residual on all 10 subjects; a finer MEG base (step 1.0).
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices
   (worth ≤ 8%).

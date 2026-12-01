@@ -20,6 +20,12 @@ import nzlab as L
 
 BASES = [(16, 2.0), (32, 2.0)]      # (keep, step): ~0.07 and ~0.15 bpp alone
 LAMS = [0.5, 0.05]
+if os.environ.get("NZ_HYB_BASES"):                # e.g. "16:2.0"
+    BASES = [(int(a), float(b)) for a, b in (v.split(":") for v in os.environ["NZ_HYB_BASES"].split(","))]
+MOD = os.environ.get("NZ_MOD", "eeg")            # eeg | meg
+SEED = int(os.environ.get("NZ_HYB_SEED", "0"))   # codec seed (judges stay the seed-0 exp_rd judges)
+TAG = ("" if MOD == "eeg" else "_" + MOD)        # judges from ckpt/rd<TAG>
+RTAG = TAG + ("" if SEED == 0 else f"_s{SEED}")  # results to results/hybrid<RTAG>
 if os.environ.get("NZ_HYB_LAMS"):
     LAMS = [float(v) for v in os.environ["NZ_HYB_LAMS"].split(",")]
 
@@ -43,7 +49,7 @@ class Hybrid(nn.Module):
 
 
 def load_judges(subj, C, T):
-    sd = torch.load(L.CKPT / "rd" / f"{subj}_s0" / "judges.pt", map_location=L.DEV)
+    sd = torch.load(L.CKPT / ("rd" + TAG) / f"{subj}_s0" / "judges.pt", map_location=L.DEV)
     J = {"attn": L.make_attn_judge(C, n_t=T), "nice": L.NICEJudge(C, T), "lin": L.LinearJudge(C, T)}
     for k, m in J.items():
         m.load_state_dict(sd[k]); L.freeze(m.to(L.DEV).eval())
@@ -51,12 +57,12 @@ def load_judges(subj, C, T):
 
 
 def main(subj):
-    out = L.RESULTS / "hybrid" / f"{subj}.json"
+    out = L.RESULTS / ("hybrid" + RTAG) / f"{subj}.json"
     res = L.json.loads(out.read_text()) if out.exists() else {}
     if "secs" in res:
         return
     t0 = time.time()
-    d = L.load_dataset(subj)
+    d = L.load_dataset(subj, MOD)
     C, T = d["C"], d["T"]
     J, sd = load_judges(subj, C, T)
     # classifier: retrain with the same seed as exp_rd (state dict shape depends on internals)
@@ -100,14 +106,14 @@ def main(subj):
             lk = str(lam)
             if lk in res[bk] and len(res[bk][lk]) == 3:
                 continue
-            L.seed_all(0)
+            L.seed_all(SEED)
             mk = lambda: Hybrid(L.Codec(C, T), dct, base_bpp)
-            warm = L.train_codec(mk(), d, lam, (), 5, seed=0)
+            warm = L.train_codec(mk(), d, lam, (), 5, seed=SEED * 10)
             st = {k: v.clone() for k, v in warm.state_dict().items()}
             res[bk][lk] = {}
             for obj, cfg in [("fid", ()), ("nz", [(J["attn"], "img", 3.0)]), ("nz_feat", [(J["attn"], "feat", 3.0)])]:
                 m = mk().to(L.DEV); m.load_state_dict(st)
-                m = L.train_codec(m, d, lam, cfg, 5, seed=1, lr=1e-3)
+                m = L.train_codec(m, d, lam, cfg, 5, seed=SEED * 10 + 1, lr=1e-3)
                 r = score(lambda x, m=m: L.reconstruct(m, x))
                 res[bk][lk][obj] = r; line(f"{bk} lam={lam} {obj}", r)
                 L.save_json(res, out)

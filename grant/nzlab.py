@@ -382,6 +382,20 @@ class RVQCodec(nn.Module):
         d = self.depth if d is None else d
         return d * self.t_lat * math.log2(self.K) / (self.n_ch * self.n_t)
 
+    @torch.no_grad()
+    def indices(self, x, d_use=None):
+        """Integer code indices (B, depth_used, T_lat) for entropy / usage stats."""
+        z = self.base.encode(x)
+        B, Cl, Tl = z.shape
+        r = z.transpose(1, 2).reshape(-1, Cl)
+        out = []
+        for d in range(self.depth if d_use is None else d_use):
+            cb = self.codebooks[d]
+            idx = ((r ** 2).sum(1, keepdim=True) - 2 * r @ cb.t() + (cb ** 2).sum(1)[None]).argmin(1)
+            out.append(idx.reshape(B, Tl))
+            r = r - cb[idx]
+        return torch.stack(out, 1)
+
     def quantize(self, z, d_use=None, train=False):
         B, Cl, Tl = z.shape
         r = z.transpose(1, 2).reshape(-1, Cl)

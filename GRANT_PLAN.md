@@ -83,3 +83,22 @@ Full tables: [tests/results/SUBJECTS.md](tests/results/SUBJECTS.md). Harnesses: 
 2. Cross-subject judge: subject embeddings or per-subject adapter layers, since LOSO is judge-bound.
 3. The 10,000-permutation spatial test per subject; comparison against published decoders (NICE, Wu et al. 2025) (WS2).
 4. Mentor and lab outreach (months 1–2, non-code).
+
+### 2026-12-01 — WS1–WS4 first pass on all subjects (branch `grant-ws`)
+
+Full write-up: [grant/FINDINGS.md](grant/FINDINGS.md). Code: `grant/` (shared library `nzlab.py`).
+
+- **WS1/WS2:** 10 subjects × 2–3 seeds, single-trial, matched bitrate. NeuroZip beats the same-architecture
+  fidelity codec 10/10 under three independent decoders (NICE, linear, held-out classifier; p = 0.002), and
+  beats a classical DCT codec 10/10 on single trials (DCT needs 1.8–3.5× the bits). Boundary: on 80-trial
+  averages of decoded data, DCT overtakes NeuroZip above ~0.12 bpp.
+- **Corrections:** epochs are 0–996 ms post-onset (not −200 ms); CLIP features are LAION ViT-B/32; the
+  N170 localization claim does not replicate (spatial occipito-parietal preference does, 10/10).
+- **WS3:** label-free feature matching is the best objective (10/10) and resists judge gaming; causal
+  streaming codec keeps the effect with bit-identical frame-by-frame encoding; progressive and residual-VQ
+  bottlenecks reach ~1000×; a 35k-parameter codec (46 KB int8) keeps ~94% of the task score.
+- **WS1 cross-subject:** subject-layer calibration roughly doubles a pooled judge on a new person; pooled
+  NeuroZip codecs transfer with a smaller gain (+0.7 to +2.6 NICE, 8/8 cells).
+- **WS4:** THINGS-MEG transfers (4/4 subjects). THINGS-fMRI only at >800× or after averaging; PCA is strong.
+- **Next:** NSD access agreement (needs us), quantization-aware int8, stronger fidelity backbone, judge
+  ensembles, per-person codec fine-tuning, UCSF lab outreach.

@@ -10,10 +10,11 @@ Figures: `grant/figures/`.
 1. **The core claim holds on all 10 THINGS-EEG subjects, on single trials, under three independent
    decoders that never touched the codec's loss.** At matched bitrate NeuroZip beats a
    same-architecture fidelity codec in 10/10 subjects at every rate (Wilcoxon p = 0.002, the minimum
-   for n = 10): single-trial top-5 +5.4 to +5.9 pts under a NICE decoder, +5.7 to +6.2 under a linear
-   decoder, and +11.5 to +11.8 pts top-1 under a held-out concept classifier.
+   for n = 10; 2–3 seeds): single-trial top-5 +5.5 to +5.9 pts under a NICE decoder, +5.6 to +6.0 under
+   a linear decoder, and +9.6 to +9.7 pts top-1 under a held-out concept classifier.
 2. **It also beats classical transform coding (DCT), which is the baseline a reviewer will ask for.**
-   On single trials, a DCT codec needs **2–3.4× the bits** to match NeuroZip under the NICE decoder,
+   On single trials, a DCT codec needs **1.8–3.5× the bits** to match NeuroZip under the NICE decoder
+   (2.6–5.6× under the held-out classifier),
    10/10 subjects. The advantage is largest at the lowest rates (~230×) and shrinks with rate.
 3. **There is an honest boundary.** If you decode all 80 stored trials and *average* them,
    DCT catches up under the NICE decoder at ~0.11 bpp and overtakes NeuroZip at ~0.17 bpp
@@ -22,8 +23,10 @@ Figures: `grant/figures/`.
    needs 1.5–3.8× the bits. **fMRI is weaker**: NeuroZip helps on averaged decoded trials and at
    >800× compression, but a PCA coder is as good or better on single trials.
 5. **Label-free training works and is the best variant tested.** Matching the judge's embedding of the
-   *original* epoch (no stimulus labels needed when compressing) beat the labelled CLIP-image loss on
-   all independent evaluators. That matters for WS5: a lab can compress unlabelled recordings.
+   *original* epoch (no stimulus labels needed when compressing) beat the labelled CLIP-image loss in
+   **10/10 subjects** under every independent evaluator (NICE +0.9, linear +1.5, classifier +3.2 pts,
+   p = 0.002; it spends ~30% more rate, which the flat rate curve doesn't account for on the classifier).
+   It also resists judge gaming (item 7). That matters for WS5: a lab can compress unlabelled recordings.
 6. **Edge to scale:** a 35k-parameter (46 KB int8) codec keeps nearly all of the benefit; it encodes
    1 s of 63-channel EEG in 0.08 ms on one Apple M4 core. A causal streaming variant (28 ms lookahead)
    keeps the effect and reproduces offline bitstreams frame by frame. A residual-VQ (RQ-VAE style)
@@ -42,38 +45,43 @@ Figures: `grant/figures/`.
 
 | issue | before | now |
 |---|---|---|
-| judges | one 12-epoch judge (39% avg80 top-5) | attention judge 49.5%, plus NICE (55.5%) and linear (58.2%) as *independent* evaluators; our NICE reproduces the published NICE numbers (15.6/42.8 top-1/5) |
+| judges | one 12-epoch judge (39% avg80 top-5) | attention judge 50.6%, plus NICE (55.7%) and linear (57.9%) as *independent* evaluators; our NICE reproduces the published NICE numbers (15.6/42.8 top-1/5) |
 | baselines | same-arch fidelity codec only | + classical DCT transform codec (Pareto envelope over a 10-point grid) |
 | rate | modeled bpp on 80-trial averages | modeled bpp on the stored unit (single trials); rian-2 showed a range coder realizes it within 0.02% |
 | averaged views | compress the average | also **compress-then-average** (decode stored trials, then average): what an archive actually yields |
 | statistics | pooled means | per-subject paired effects, 95% bootstrap CIs over subjects, Wilcoxon, wins/10, 10k-permutation tests |
 | data facts | epoch axis −200..800 ms; "ViT-B/32" | axis is **0..996 ms**; features are open_clip ViT-B/32 **laion2b_s34b_b79k** (verified) |
 
-## WS1 + WS2: 10 subjects, matched bitrate (seed 0; seed 1/2 replication in progress)
+## WS1 + WS2: 10 subjects, matched bitrate (seeds 0+1 on all 10, seed 2 on 5; seeds averaged per subject)
 
 Single-trial view (16,000 queries per subject, 200-way, chance top-5 2.5%).
 
 | rate | ratio vs fp16 | metric | fidelity | NeuroZip | Δ (95% CI) | wins |
 |---|---|---|---|---|---|---|
-| 0.070 bpp | 228× | NICE top-5 | 13.1 | 19.0 | +5.9 (+5.5, +6.2) | 10/10 |
-| | | linear top-5 | 12.3 | 18.5 | +6.2 (+5.7, +6.7) | 10/10 |
-| | | held-out classifier top-1 | 9.3 | 21.1 | +11.8 (+9.7, +14.0) | 10/10 |
-| | | text-CLIP top-5 | 6.4 | 11.5 | +5.0 (+4.2, +5.8) | 10/10 |
-| 0.114 bpp | 140× | NICE top-5 | 14.0 | 19.4 | +5.4 (+5.0, +5.7) | 10/10 |
-| | | held-out classifier top-1 | 10.8 | 22.2 | +11.5 (+9.4, +13.6) | 10/10 |
-| 0.169 bpp | 95× | NICE top-5 | 14.2 | 19.6 | +5.4 (+4.9, +5.8) | 10/10 |
-| | | held-out classifier top-1 | 10.9 | 22.5 | +11.6 (+9.4, +13.8) | 10/10 |
+| 0.069 bpp | 231× | NICE top-5 | 13.2 | 19.2 | +5.9 (+5.5, +6.3) | 10/10 |
+| | | linear top-5 | 12.4 | 18.5 | +6.0 (+5.5, +6.5) | 10/10 |
+| | | held-out classifier top-1 | 8.7 | 18.4 | +9.7 (+7.3, +12.3) | 10/10 |
+| 0.116 bpp | 138× | NICE top-5 | 14.1 | 19.6 | +5.5 (+5.1, +5.8) | 10/10 |
+| | | linear top-5 | 13.2 | 18.9 | +5.7 (+5.2, +6.1) | 10/10 |
+| | | held-out classifier top-1 | 9.9 | 19.5 | +9.6 (+7.2, +12.3) | 10/10 |
+| 0.171 bpp | 93× | NICE top-5 | 14.3 | 19.8 | +5.5 (+5.0, +5.9) | 10/10 |
+| | | held-out classifier top-1 | 10.1 | 19.7 | +9.6 (+7.1, +12.2) | 10/10 |
 
-Uncompressed ceilings (single trial): NICE 21.6%, linear 17.0%, classifier 22.9%. NeuroZip at 228×
-keeps 88% of NICE's raw single-trial retrieval and *exceeds* raw under the linear decoder (denoising).
+Wilcoxon p = 0.002 everywhere (minimum for n = 10). Seed reproducibility: NICE gain at 138× is
++5.5 (seed 0), +5.6 (seed 1), +5.4 (seed 2, 5 subjects); 25/25 subject×seed runs positive.
+
+Uncompressed ceilings (single trial): NICE 21.9%, linear 16.9%, classifier 20.0%. NeuroZip at 231×
+keeps 88% of NICE's raw single-trial retrieval and *exceeds* raw under the linear decoder (18.5 vs 16.9;
+denoising).
 Fidelity never catches up at any rate it can reach: NeuroZip's cheapest point beats the best fidelity
 point in 10/10 subjects. Cost: single-trial MSE +5–8% (R² 0.27 → 0.23).
 
-**vs DCT (single trial):** NICE +6.1 / +3.6 / +2.2 pts at the three rates (10/10 each); held-out
-classifier +14.4 / +12.4 / +8.6 (10/10). DCT bits needed to match NeuroZip's NICE score: 3.4× / 2.5× / 2.0×.
+**vs DCT (single trial):** NICE +6.3 / +3.8 / +2.4 pts at the three rates (10/10 each); held-out
+classifier +12.3 / +10.4 / +7.1 (10/10). DCT bits needed to match NeuroZip: NICE 3.5× / 2.5× / 1.8×,
+classifier 5.6× / 3.6× / 2.6×.
 
-**Compress-then-average (80 decoded trials averaged), NICE top-5:** NeuroZip vs fidelity +10.4 to +11.7
-(10/10). NeuroZip vs DCT: +2.6 (8/10) at 0.07 bpp, +0.4 (3/10) at 0.11, **−4.8 (0/10) at 0.17**.
+**Compress-then-average (80 decoded trials averaged), NICE top-5:** NeuroZip vs fidelity +10.3 to +11.4
+(10/10). NeuroZip vs DCT: +3.1 (8/10) at 0.07 bpp, +0.7 (3/10) at 0.12, **−4.8 (0/10) at 0.17**.
 On 4-trial averages NeuroZip still beats DCT 9–10/10 at every rate.
 
 Figure: `figures/rd_curves.png`.
@@ -89,6 +97,17 @@ Figure: `figures/rd_curves.png`.
   individually; 300–500 ms and the hackathon's actual window (350–400 ms post-onset) p ≈ 0.6.
   Random-window nulls are confounded by the ramp, so read this as "fidelity is shifted toward the early
   evoked response", not as an N170-specific effect.
+
+### Label-free feature matching, all 10 subjects (`exp_feat.py`, λ=0.15, single trial)
+
+| objective | bpp | NICE | linear | classifier | attention #2 (diff. seed) | NICE, 80 decoded trials averaged |
+|---|---|---|---|---|---|---|
+| fidelity | 0.092 | 13.6 | 12.8 | 10.2 | 12.3 | 36.1 |
+| CLIP-image loss | 0.113 | 19.5 | 18.8 | 22.6 | 21.9 | 47.8 |
+| **feature matching (no labels)** | 0.148 | **20.4** | **20.3** | **25.8** | **23.0** | **50.5** |
+
+Feature matching vs CLIP-image: 10/10 subjects on every single-trial evaluator (p = 0.002); 8/10 on the
+averaged view. Rate caveat as noted above.
 
 ### Judge-swap control: the judge can be gamed (`diag/swap_judge.py`)
 

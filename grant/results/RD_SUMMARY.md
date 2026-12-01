@@ -1,16 +1,16 @@
 # WS1+WS2: rate-retrieval sweep across THINGS-EEG subjects
 
-Subjects: 10 (sub-01, sub-02, sub-03, sub-04, sub-05, sub-06, sub-07, sub-08, sub-09, sub-10); seeds per subject: sub-01:2, sub-02:1, sub-03:1, sub-04:1, sub-05:1, sub-06:1, sub-07:1, sub-08:1, sub-09:1, sub-10:1.
+Subjects: 10 (sub-01, sub-02, sub-03, sub-04, sub-05, sub-06, sub-07, sub-08, sub-09, sub-10); seeds per subject: sub-01:3, sub-02:3, sub-03:3, sub-04:3, sub-05:3, sub-06:2, sub-07:2, sub-08:2, sub-09:2, sub-10:2.
 Rate grid lambda_rate = ['0.5', '0.15', '0.05', '0.005']; protocol: fidelity warm start, then branch into fidelity-continued vs NeuroZip (task loss through the frozen attention judge), same init and steps. bpp = modeled bits per stored single-trial sample; ratio = 16 / bpp vs fp16.
 
 ## Uncompressed ceiling (mean ± sd over subjects)
 
 | evaluator | single img top5 | avg80 img top5 | avg80 img top1 |
 |---|---|---|---|
-| attn | 23.0 ± 3.7 | 49.5 ± 5.2 | 19.5 ± 3.6 |
-| nice | 21.6 ± 3.7 | 55.5 ± 8.2 | 21.4 ± 6.2 |
-| lin | 17.0 ± 3.2 | 58.2 ± 7.3 | 25.9 ± 6.4 |
-| held-out classifier (top1, 200-way) | 22.9 ± 9.6 | 95.1 ± 5.2 (avg of 20 unseen reps) | |
+| attn | 22.9 ± 3.6 | 50.6 ± 4.9 | 19.5 ± 3.3 |
+| nice | 21.9 ± 3.7 | 55.7 ± 7.4 | 21.5 ± 5.6 |
+| lin | 16.9 ± 3.3 | 57.9 ± 7.5 | 26.1 ± 6.0 |
+| held-out classifier (top1, 200-way) | 20.0 ± 10.9 | 84.1 ± 15.4 (avg of 20 unseen reps) | |
 
 Chance: top5 2.5%, top1 0.5%. attn = training judge; nice/lin/classifier are independent evaluators (different architecture and seed, never in a codec loss).
 
@@ -20,30 +20,30 @@ Fidelity interpolated in log-bpp at NeuroZip's bpp, per subject (seeds averaged)
 
 | lambda | NZ bpp | ratio | metric | fidelity | NeuroZip | Δ (95% CI) | wins | p |
 |---|---|---|---|---|---|---|---|---|
-| 0.5 | 0.070 | 228× | single attn img_top5 | 11.5 | 22.5 | +10.9 (+9.9, +11.9) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 228× | single nice img_top5 | 13.1 | 19.0 | +5.9 (+5.5, +6.2) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 228× | single lin img_top5 | 12.3 | 18.5 | +6.2 (+5.7, +6.7) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 228× | single attn txt_top5 | 6.4 | 11.5 | +5.0 (+4.2, +5.8) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 228× | avg80 attn img_top5 | 24.3 | 36.2 | +11.8 (+9.9, +13.9) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 228× | holdout-clf single_unseen | 9.3 | 21.1 | +11.8 (+9.7, +14.0) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 230× | avg80_ct nice img_top5 | 35.0 | 46.8 | +11.7 (+8.8, +14.4) | 10/10 | 0.002 |
-| 0.5 | 0.070 | 230× | avg4_ct nice img_top5 | 22.7 | 32.7 | +10.0 (+9.1, +10.9) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | single attn img_top5 | 12.5 | 22.7 | +10.2 (+9.2, +11.2) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | single nice img_top5 | 14.0 | 19.4 | +5.4 (+5.0, +5.7) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | single lin img_top5 | 13.1 | 18.8 | +5.8 (+5.2, +6.2) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | single attn txt_top5 | 6.8 | 11.7 | +4.9 (+4.1, +5.6) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | avg80 attn img_top5 | 25.8 | 35.7 | +9.9 (+7.6, +12.1) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 140× | holdout-clf single_unseen | 10.8 | 22.2 | +11.5 (+9.4, +13.6) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 141× | avg80_ct nice img_top5 | 37.9 | 48.2 | +10.3 (+8.4, +12.1) | 10/10 | 0.002 |
-| 0.15 | 0.114 | 141× | avg4_ct nice img_top5 | 24.5 | 33.6 | +9.1 (+8.3, +9.9) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | single attn img_top5 | 12.8 | 22.8 | +10.1 (+9.0, +11.1) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | single nice img_top5 | 14.2 | 19.6 | +5.4 (+4.9, +5.8) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | single lin img_top5 | 13.2 | 19.0 | +5.7 (+5.1, +6.2) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | single attn txt_top5 | 7.0 | 11.8 | +4.9 (+4.1, +5.6) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | avg80 attn img_top5 | 26.1 | 34.9 | +8.8 (+6.3, +11.3) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | holdout-clf single_unseen | 10.9 | 22.5 | +11.6 (+9.4, +13.8) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | avg80_ct nice img_top5 | 38.2 | 48.7 | +10.4 (+9.0, +11.7) | 10/10 | 0.002 |
-| 0.05 | 0.169 | 95× | avg4_ct nice img_top5 | 24.8 | 34.1 | +9.3 (+8.6, +10.0) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | single attn img_top5 | 11.7 | 22.1 | +10.4 (+9.5, +11.3) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | single nice img_top5 | 13.2 | 19.2 | +5.9 (+5.5, +6.3) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | single lin img_top5 | 12.4 | 18.5 | +6.0 (+5.5, +6.5) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | single attn txt_top5 | 6.5 | 11.4 | +4.9 (+4.2, +5.6) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | avg80 attn img_top5 | 24.7 | 35.4 | +10.7 (+8.6, +12.7) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | holdout-clf single_unseen | 8.7 | 18.4 | +9.7 (+7.3, +12.3) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | avg80_ct nice img_top5 | 35.0 | 46.5 | +11.4 (+9.1, +13.6) | 10/10 | 0.002 |
+| 0.5 | 0.069 | 231× | avg4_ct nice img_top5 | 22.9 | 32.9 | +10.0 (+9.1, +10.9) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | single attn img_top5 | 12.7 | 22.5 | +9.8 (+8.9, +10.6) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | single nice img_top5 | 14.1 | 19.6 | +5.5 (+5.1, +5.8) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | single lin img_top5 | 13.2 | 18.9 | +5.7 (+5.2, +6.1) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | single attn txt_top5 | 6.9 | 11.7 | +4.8 (+4.0, +5.5) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | avg80 attn img_top5 | 26.3 | 35.8 | +9.4 (+7.4, +11.4) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | holdout-clf single_unseen | 9.9 | 19.5 | +9.6 (+7.2, +12.3) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | avg80_ct nice img_top5 | 37.7 | 48.0 | +10.3 (+8.2, +12.1) | 10/10 | 0.002 |
+| 0.15 | 0.116 | 138× | avg4_ct nice img_top5 | 24.7 | 34.0 | +9.3 (+8.5, +10.1) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | single attn img_top5 | 13.0 | 22.6 | +9.7 (+8.8, +10.6) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | single nice img_top5 | 14.3 | 19.8 | +5.5 (+5.0, +5.9) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | single lin img_top5 | 13.4 | 19.0 | +5.6 (+5.1, +6.0) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | single attn txt_top5 | 7.0 | 11.8 | +4.7 (+4.0, +5.4) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | avg80 attn img_top5 | 26.5 | 35.2 | +8.7 (+6.2, +11.4) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | holdout-clf single_unseen | 10.1 | 19.7 | +9.6 (+7.1, +12.2) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | avg80_ct nice img_top5 | 38.2 | 48.6 | +10.4 (+8.8, +12.0) | 10/10 | 0.002 |
+| 0.05 | 0.171 | 93× | avg4_ct nice img_top5 | 25.0 | 34.3 | +9.2 (+8.4, +10.2) | 10/10 | 0.002 |
 
 ## Bits saved at equal retrieval (BD-rate style)
 
@@ -51,6 +51,8 @@ Mean over the shared metric range of log2(bpp_fidelity / bpp_NeuroZip) at equal 
 
 | metric | mean log2 ratio (95% CI) | rate saving | subjects + | p |
 |---|---|---|---|---|
+| avg80 attn img_top5 | -0.29 (-0.83, 0.24) | -22% | 1/2 | 1 |
+| holdout-clf avg_unseen | -0.03 (-0.51, 0.28) | -2% | 2/3 | 1 |
 
 ## NeuroZip vs classical DCT transform coding
 
@@ -58,51 +60,51 @@ DCT curve = Pareto envelope over the (kept coefficients x step) grid: best metri
 
 | metric | NZ bpp | DCT @ NZ bpp | NeuroZip | Δ (95% CI) | wins | p | DCT bits needed for NZ's score (× NZ bpp) |
 |---|---|---|---|---|---|---|---|
-| single attn img_top5 | 0.070 | 9.3 | 22.5 | +13.2 (+11.8, +14.7) | 10/10 | 0.002 | 7.0× (1/10 subj reach) |
-| single attn img_top5 | 0.114 | 11.5 | 22.7 | +11.2 (+9.9, +12.6) | 10/10 | 0.002 | never reached |
-| single attn img_top5 | 0.169 | 14.9 | 22.8 | +7.9 (+6.9, +9.0) | 10/10 | 0.002 | never reached |
-| single nice img_top5 | 0.070 | 12.9 | 19.0 | +6.1 (+5.3, +6.9) | 10/10 | 0.002 | 3.4× (10/10 subj reach) |
-| single nice img_top5 | 0.114 | 15.7 | 19.4 | +3.6 (+2.7, +4.5) | 10/10 | 0.002 | 2.5× (10/10 subj reach) |
-| single nice img_top5 | 0.169 | 17.4 | 19.6 | +2.2 (+1.7, +2.7) | 10/10 | 0.002 | 2.0× (10/10 subj reach) |
-| single lin img_top5 | 0.070 | 11.1 | 18.5 | +7.4 (+6.5, +8.3) | 10/10 | 0.002 | 6.0× (2/10 subj reach) |
-| single lin img_top5 | 0.114 | 13.4 | 18.8 | +5.5 (+4.6, +6.3) | 10/10 | 0.002 | 4.3× (1/10 subj reach) |
-| single lin img_top5 | 0.169 | 14.9 | 19.0 | +4.1 (+3.4, +4.8) | 10/10 | 0.002 | never reached |
-| single attn txt_top5 | 0.070 | 5.9 | 11.5 | +5.5 (+4.7, +6.5) | 10/10 | 0.002 | 7.2× (3/10 subj reach) |
-| single attn txt_top5 | 0.114 | 6.8 | 11.7 | +4.9 (+4.2, +5.8) | 10/10 | 0.002 | 3.9× (1/10 subj reach) |
-| single attn txt_top5 | 0.169 | 8.2 | 11.8 | +3.6 (+3.0, +4.4) | 10/10 | 0.002 | 2.6× (1/10 subj reach) |
-| holdout-clf single_unseen | 0.070 | 6.7 | 21.1 | +14.4 (+10.9, +18.7) | 10/10 | 0.002 | 5.9× (9/10 subj reach) |
-| holdout-clf single_unseen | 0.114 | 9.8 | 22.2 | +12.4 (+9.9, +14.8) | 10/10 | 0.002 | 3.9× (5/10 subj reach) |
-| holdout-clf single_unseen | 0.169 | 13.9 | 22.5 | +8.6 (+6.7, +10.7) | 10/10 | 0.002 | 2.8× (5/10 subj reach) |
-| avg80_ct attn img_top5 | 0.070 | 19.3 | 47.7 | +28.5 (+24.9, +32.4) | 10/10 | 0.002 | 4.2× (7/10 subj reach) |
-| avg80_ct attn img_top5 | 0.114 | 25.1 | 48.8 | +23.7 (+18.5, +28.4) | 10/10 | 0.002 | 3.0× (8/10 subj reach) |
-| avg80_ct attn img_top5 | 0.169 | 35.6 | 47.8 | +12.1 (+7.7, +17.4) | 10/10 | 0.002 | 2.1× (9/10 subj reach) |
-| avg80_ct nice img_top5 | 0.070 | 44.2 | 46.8 | +2.6 (+0.1, +4.9) | 8/10 | 0.064 | 1.4× (10/10 subj reach) |
-| avg80_ct nice img_top5 | 0.114 | 47.8 | 48.2 | +0.4 (-2.1, +3.3) | 3/10 | 0.92 | 1.0× (10/10 subj reach) |
-| avg80_ct nice img_top5 | 0.169 | 53.5 | 48.7 | -4.8 (-6.4, -3.3) | 0/10 | 0.002 | 0.7× (10/10 subj reach) |
-| avg4_ct nice img_top5 | 0.070 | 25.0 | 32.7 | +7.7 (+6.6, +9.0) | 10/10 | 0.002 | 2.5× (10/10 subj reach) |
-| avg4_ct nice img_top5 | 0.114 | 29.5 | 33.6 | +4.1 (+2.8, +5.5) | 10/10 | 0.002 | 1.7× (10/10 subj reach) |
-| avg4_ct nice img_top5 | 0.169 | 32.8 | 34.1 | +1.3 (+0.7, +2.0) | 9/10 | 0.0039 | 1.2× (10/10 subj reach) |
-| avg4_ct lin img_top5 | 0.070 | 20.5 | 30.3 | +9.8 (+8.0, +11.4) | 10/10 | 0.002 | 2.7× (9/10 subj reach) |
-| avg4_ct lin img_top5 | 0.114 | 24.2 | 31.4 | +7.2 (+5.6, +8.6) | 10/10 | 0.002 | 2.0× (9/10 subj reach) |
-| avg4_ct lin img_top5 | 0.169 | 28.6 | 31.9 | +3.2 (+2.0, +4.6) | 9/10 | 0.0039 | 1.5× (9/10 subj reach) |
+| single attn img_top5 | 0.069 | 9.1 | 22.1 | +13.0 (+11.6, +14.5) | 10/10 | 0.002 | 7.4× (4/10 subj reach) |
+| single attn img_top5 | 0.116 | 11.5 | 22.5 | +11.0 (+9.8, +12.4) | 10/10 | 0.002 | never reached |
+| single attn img_top5 | 0.171 | 15.1 | 22.6 | +7.6 (+6.7, +8.6) | 10/10 | 0.002 | never reached |
+| single nice img_top5 | 0.069 | 12.8 | 19.2 | +6.3 (+5.6, +7.2) | 10/10 | 0.002 | 3.5× (10/10 subj reach) |
+| single nice img_top5 | 0.116 | 15.8 | 19.6 | +3.8 (+2.9, +4.7) | 10/10 | 0.002 | 2.5× (10/10 subj reach) |
+| single nice img_top5 | 0.171 | 17.4 | 19.8 | +2.4 (+1.9, +2.9) | 10/10 | 0.002 | 1.8× (10/10 subj reach) |
+| single lin img_top5 | 0.069 | 11.1 | 18.5 | +7.4 (+6.5, +8.2) | 10/10 | 0.002 | 7.1× (3/10 subj reach) |
+| single lin img_top5 | 0.116 | 13.5 | 18.9 | +5.4 (+4.5, +6.2) | 10/10 | 0.002 | 4.3× (1/10 subj reach) |
+| single lin img_top5 | 0.171 | 14.9 | 19.0 | +4.0 (+3.4, +4.6) | 10/10 | 0.002 | 3.0× (1/10 subj reach) |
+| single attn txt_top5 | 0.069 | 5.8 | 11.4 | +5.6 (+4.8, +6.5) | 10/10 | 0.002 | 7.7× (5/10 subj reach) |
+| single attn txt_top5 | 0.116 | 6.8 | 11.7 | +5.0 (+4.2, +5.8) | 10/10 | 0.002 | 4.4× (4/10 subj reach) |
+| single attn txt_top5 | 0.171 | 8.2 | 11.8 | +3.5 (+2.9, +4.3) | 10/10 | 0.002 | 2.9× (2/10 subj reach) |
+| holdout-clf single_unseen | 0.069 | 6.1 | 18.4 | +12.3 (+8.6, +16.6) | 10/10 | 0.002 | 5.6× (10/10 subj reach) |
+| holdout-clf single_unseen | 0.116 | 9.2 | 19.5 | +10.4 (+7.9, +13.0) | 10/10 | 0.002 | 3.6× (7/10 subj reach) |
+| holdout-clf single_unseen | 0.171 | 12.5 | 19.7 | +7.1 (+5.2, +9.4) | 10/10 | 0.002 | 2.6× (7/10 subj reach) |
+| avg80_ct attn img_top5 | 0.069 | 18.5 | 47.7 | +29.3 (+26.0, +33.0) | 10/10 | 0.002 | 4.0× (10/10 subj reach) |
+| avg80_ct attn img_top5 | 0.116 | 26.0 | 48.9 | +22.9 (+18.1, +27.2) | 10/10 | 0.002 | 2.6× (10/10 subj reach) |
+| avg80_ct attn img_top5 | 0.171 | 38.3 | 49.2 | +10.9 (+8.4, +14.8) | 10/10 | 0.002 | 2.0× (9/10 subj reach) |
+| avg80_ct nice img_top5 | 0.069 | 43.3 | 46.5 | +3.1 (+1.3, +5.1) | 8/10 | 0.014 | 1.5× (10/10 subj reach) |
+| avg80_ct nice img_top5 | 0.116 | 47.4 | 48.0 | +0.7 (-1.8, +3.7) | 3/10 | 1 | 1.0× (10/10 subj reach) |
+| avg80_ct nice img_top5 | 0.171 | 53.4 | 48.6 | -4.8 (-5.9, -3.5) | 0/10 | 0.002 | 0.7× (10/10 subj reach) |
+| avg4_ct nice img_top5 | 0.069 | 24.8 | 32.9 | +8.0 (+6.8, +9.6) | 10/10 | 0.002 | 2.5× (10/10 subj reach) |
+| avg4_ct nice img_top5 | 0.116 | 29.7 | 34.0 | +4.3 (+3.0, +6.0) | 10/10 | 0.002 | 1.7× (10/10 subj reach) |
+| avg4_ct nice img_top5 | 0.171 | 32.9 | 34.3 | +1.4 (+0.9, +2.0) | 10/10 | 0.002 | 1.2× (10/10 subj reach) |
+| avg4_ct lin img_top5 | 0.069 | 20.4 | 30.2 | +9.8 (+8.1, +11.3) | 10/10 | 0.002 | 2.9× (10/10 subj reach) |
+| avg4_ct lin img_top5 | 0.116 | 24.4 | 31.5 | +7.0 (+5.5, +8.5) | 10/10 | 0.002 | 2.1× (9/10 subj reach) |
+| avg4_ct lin img_top5 | 0.171 | 28.8 | 31.9 | +3.0 (+2.1, +4.1) | 10/10 | 0.002 | 1.4× (9/10 subj reach) |
 
 ## Does fidelity ever catch up? (max over the whole fidelity sweep vs NZ's cheapest point)
 
 | metric | NZ @ lowest rate (bpp) | best fidelity at any rate (its bpp) | best DCT (its bpp) | subjects NZ-low ≥ fid-best |
 |---|---|---|---|---|
-| single attn img_top5 | 22.5 (0.070) | 12.9 (0.164) | 21.3 (0.521) | 10/10 |
-| single nice img_top5 | 19.0 (0.070) | 14.4 (0.159) | 20.0 (0.495) | 10/10 |
-| single lin img_top5 | 18.5 (0.070) | 13.4 (0.173) | 17.8 (0.468) | 10/10 |
-| holdout-clf single_unseen | 21.1 (0.070) | 11.4 (0.153) | 22.3 (0.521) | 10/10 |
+| single attn img_top5 | 22.1 (0.069) | 13.1 (0.165) | 21.3 (0.520) | 10/10 |
+| single nice img_top5 | 19.2 (0.069) | 14.5 (0.151) | 20.2 (0.512) | 10/10 |
+| single lin img_top5 | 18.5 (0.069) | 13.6 (0.162) | 17.7 (0.468) | 10/10 |
+| holdout-clf single_unseen | 18.4 (0.069) | 10.5 (0.161) | 19.2 (0.512) | 10/10 |
 
 ## Reconstruction cost (single-trial MSE on z-scored EEG, R² = 1 − MSE/var)
 
 | lambda | fid bpp | NZ bpp | fid MSE | NZ MSE | NZ/fid MSE | fid R² | NZ R² |
 |---|---|---|---|---|---|---|---|
-| 0.5 | 0.054 | 0.071 | 0.724 | 0.763 | 1.054 | 0.266 | 0.228 |
-| 0.15 | 0.095 | 0.116 | 0.685 | 0.735 | 1.073 | 0.305 | 0.255 |
-| 0.05 | 0.150 | 0.171 | 0.670 | 0.723 | 1.079 | 0.321 | 0.268 |
-| 0.005 | 0.226 | 0.234 | 0.681 | 0.734 | 1.078 | 0.311 | 0.258 |
+| 0.5 | 0.051 | 0.068 | 0.717 | 0.755 | 1.053 | 0.264 | 0.226 |
+| 0.15 | 0.094 | 0.114 | 0.674 | 0.722 | 1.071 | 0.309 | 0.260 |
+| 0.05 | 0.149 | 0.170 | 0.659 | 0.711 | 1.078 | 0.325 | 0.272 |
+| 0.005 | 0.226 | 0.234 | 0.670 | 0.724 | 1.081 | 0.314 | 0.259 |
 
 ## Where is the preserved signal? (10,000-permutation tests per subject)
 

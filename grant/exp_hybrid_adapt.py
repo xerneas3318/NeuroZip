@@ -23,7 +23,7 @@ import exp_hybrid_xsub as X
 import os
 NS = [int(v) for v in os.environ.get("NZ_AD_NS", "1000,4000").split(",")]
 STEPS = int(os.environ.get("NZ_AD_STEPS", "600"))
-OUTDIR = "hybrid_adapt" + ("" if STEPS == 600 else f"_steps{STEPS}")
+OUTDIR = "hybrid_adapt" + ("" if STEPS == 600 else f"_steps{STEPS}") + os.environ.get("NZ_AD_TAG", "")
 ARMS = os.environ.get("NZ_AD_ARMS", "adapt_fid,adapt_feat").split(",")
 
 
@@ -97,7 +97,17 @@ def main(held):
     for n in NS:
         gi = torch.Generator().manual_seed(1000 + n)
         sub = torch.randperm(n_all, generator=gi)[:n]
-        for arm, judge in (("adapt_fid", None), ("adapt_feat", J["attn"])):
+        arms = [("adapt_fid", None), ("adapt_feat", J["attn"])]
+        if "adapt_fewjudge" in ARMS:
+            # strict few-shot: a judge trained ONLY on the same n labelled epochs used for adaptation
+            dsub = {"x_train": d["x_train"][sub], "t_img": d["t_img"][sub.to(L.DEV)]}
+            ep = int(min(150, max(12, round(12 * 66000 / n))))
+            fj = L.train_judge(L.make_attn_judge(X.C, n_t=X.T), dsub, "img", ep, seed=500 + n)
+            res[f"fewjudge_{n}_epochs"] = ep
+            res[f"fewjudge_{n}_raw_single"] = L.retrieval(L.embed(fj, xv["single"]), d["views"]["single"][1], d)
+            L.log(f"adapt {held} few-shot judge n={n}: raw single img@5 {res[f'fewjudge_{n}_raw_single']['img_top5']:.3f}")
+            arms.append(("adapt_fewjudge", fj))
+        for arm, judge in arms:
             if arm not in ARMS:
                 continue
             m = mk().to(L.DEV); m.load_state_dict(pst)

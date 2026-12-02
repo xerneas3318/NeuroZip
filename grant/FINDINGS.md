@@ -409,8 +409,12 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
     That closes ~55% of the NICE gap and ~80% of the clf gap to per-subject training. 1,000 epochs gives +0.3 NICE (8/10).
   - **Label-free MSE adaptation is harmful:** NICE −2.6, clf −8.6 (0/10 improve), for MSE −0.029. Fine-tuning a
     task-aware codec on fidelity alone erases what the task term learned. Adaptation must keep a task term.
+  - **Longer adaptation** (3,000 steps, `results/hybrid_adapt_steps3000/`): n = 16,000 (~24% of one person's data) reaches
+    MSE 0.470 / NICE 19.8 / clf 21.9. That is **indistinguishable from per-subject training** on clf (+0.15, p = 0.85) and
+    0.27 below it on NICE. n = 4,000 at 3,000 steps gains NICE +1.0 (10/10) but clf only +0.9 (6/10), no better than
+    600 steps (it overfits the small set).
   - Caveat: the adaptation judge is the subject's full-data seed-0 judge. This is the "lab with a calibrated judge"
-    case. A judge trained only on the n adaptation epochs is untested.
+    case. The strict version, a judge trained only on the n adaptation epochs, is running (`NZ_AD_TAG=_fewjudge`).
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
@@ -530,7 +534,8 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: extreme-rate hybrid (keep 4/8 bases), seeds, MEG transfer, 10-fold cross-subject hybrid.
 - Done: cross-subject with 2× pooled data; cross-subject at 325×.
 - Done: few-shot adaptation (label-free hurts; 4k epochs + judge closes most of the gap).
-- Running: longer adaptation (3,000 steps; n = 4k / 16k).
+- Done: longer adaptation (16k epochs ≈ per-subject quality).
+- Running: strict few-shot adaptation (judge trained only on the n adaptation epochs).
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

@@ -59,6 +59,9 @@ Figures: `grant/figures/`.
    **With a coarser base (DCT keep 8, ≈ 0–4 Hz) + 2 RQ stages, 0.068 bpp (235×), it dominates DCT on every
    axis at the same rate:** MSE −0.051 (10/10), NICE +7.1 (10/10), clf +15.3 (10/10). NICE 20.1 vs ~21.6
    for uncompressed single trials. Replicated with a second codec seed (≤ 0.6 NICE per subject).
+   Pushing further, a keep-4 base (≈ 0–2 Hz) + 2 RQ stages at **0.049 bpp (325×)**: NICE 19.3, clf 21.1 (raw ~22),
+   MSE −0.135 vs DCT, NICE +9.6, clf +16.4 (all 10/10). At **484×**: NICE 17.6, clf 15.1. The DCT grid's
+   lowest point (0.041 bpp) reaches NICE 7.7 / clf 3.4.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -318,6 +321,20 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
 
   Moving bits from the DCT layer to the task-trained layer pays: at 235× the hybrid is better than DCT on
   fidelity **and** decodability for every subject. The keep-16 base is better only above ~0.12 bpp on MSE.
+- **Extreme rates** (`results/hybrid2_keep8/`, `results/hybrid2_keep4/`, 10 subjects, NZ-feat residual, vs DCT at matched rate):
+
+  | base | RQ stages | bpp | ratio | MSE | NICE | lin | clf | ΔMSE / ΔNICE / Δclf vs DCT |
+  |---|---|---|---|---|---|---|---|---|
+  | keep 4 | 1 | 0.033 | 484× | 0.508 | 17.6 | 16.2 | 15.1 | −0.181 / +9.9 / +11.7 (all 10/10)* |
+  | keep 4 | 2 | 0.049 | 325× | 0.491 | **19.3** | 18.5 | **21.1** | **−0.135 / +9.6 / +16.4 (all 10/10)** |
+  | keep 8 | 1 | 0.052 | 309× | 0.484 | 18.8 | 17.2 | 17.1 | −0.127 / +8.6 / +12.2 (all 10/10) |
+  | keep 8 | 2 | 0.068 | 235× | 0.470 | 20.1 | 18.9 | 21.8 | −0.051 / +7.1 / +15.3 (all 10/10) |
+
+  \* 0.033 bpp is below the DCT grid's lowest rate (0.041), so it is compared with DCT at 25% *more* bits
+  (conservative). Fidelity-trained residuals on the same bases: NICE 11.1–15.0, clf 5.1–9.4. The DCT base
+  alone helps (MSE −0.1 to −0.2 vs DCT), and the task-trained residual gives the decodability.
+  Every NZ-feat point from 484× to 116× is above the learned-only NZ codec and DCT on NICE and clf
+  (`figures/hybrid_rd.png`).
 - **Seed replication of the best configuration** (`results/hybrid2_s1/`, keep-16 + post-filter + RQ 256×4,
   10 subjects): NZ-feat 0.138 bpp, MSE 0.435, NICE 20.5, clf 25.6 (seed 0: 0.434 / 20.6 / 25.6). Per-subject
   seed differences −0.5 to +0.1 NICE. NZ − fid +2.5 to +6.0 NICE, 10/10, p = 0.002.

@@ -2,7 +2,8 @@
 
 Writes grant/figures/hybrid_rd.png. Means over sub-01..10; DCT = mean of the per-subject DCT grid points
 on the Pareto envelope of the subject mean (one curve), pure NZ = exp_rd seed 0, hybrid = exp_hybrid2
-cond_rq1..4 (fixed-length RQ residual + post-filter, DCT16 base).
+cond_rq* (fixed-length RQ residual + post-filter) over DCT bases keep 4 / 8 / 16; each curve is the
+Pareto envelope (best value reachable at <= that rate) of its configurations' subject-mean points.
 """
 import glob, json
 from pathlib import Path
@@ -30,12 +31,20 @@ def mean_pts(getter, keys):
 def main():
     R = {s: json.load(open(RES / "rd" / f"{s}_s0.json")) for s in SUBS}
     H = {s: json.load(open(RES / "hybrid2" / f"{s}.json")) for s in SUBS}
+    H8 = {s: json.load(open(RES / "hybrid2_keep8" / f"{s}.json")) for s in SUBS}
+    H4 = {s: json.load(open(RES / "hybrid2_keep4" / f"{s}.json")) for s in SUBS}
+
+    def hyb(obj):
+        pts = (mean_pts(lambda s, k: H[s][k][obj], ["cond_rq1", "cond_rq2", "cond_rq3", "cond_rq"])
+               + mean_pts(lambda s, k: H8[s][k][obj], ["cond_rq1", "cond_rq2", "cond_rq"])
+               + mean_pts(lambda s, k: H4[s][k][obj], ["cond_rq1", "cond_rq2"]))
+        return sorted(pts, key=lambda p: p["bpp"])
     dct = mean_pts(lambda s, k: R[s]["dct"][k], list(R[SUBS[0]]["dct"]))
     series = {
         "DCT": dct,
         "NeuroZip (learned only)": mean_pts(lambda s, k: R[s]["codecs"][k]["nz"], list(R[SUBS[0]]["codecs"])),
-        "hybrid, fidelity residual": mean_pts(lambda s, k: H[s][k]["fid"], ["cond_rq1", "cond_rq2", "cond_rq3", "cond_rq"]),
-        "hybrid, NeuroZip residual": mean_pts(lambda s, k: H[s][k]["nz_feat"], ["cond_rq1", "cond_rq2", "cond_rq3", "cond_rq"]),
+        "hybrid, fidelity residual": hyb("fid"),
+        "hybrid, NeuroZip residual": hyb("nz_feat"),
     }
     raw = {"nice": np.mean([R[s]["raw"]["single"]["nice"]["img_top5"] for s in SUBS]),
            "clf": np.mean([R[s]["raw"]["holdout"]["single_unseen"] for s in SUBS])}
@@ -44,7 +53,7 @@ def main():
                                    ("clf", "held-out classifier, top-1 (%)\nunseen repetitions"),
                                    ("mse", "single-trial MSE (lower is better)")]):
         for name, pts in series.items():
-            if name == "DCT":
+            if name == "DCT" or "hybrid" in name:      # best achievable at <= bpp (hybrid: over DCT bases keep 4/8/16)
                 pts = A.envelope(pts, m, m != "mse")
             x = [p["bpp"] for p in pts]; y = [p[m] * (1 if m == "mse" else 100) for p in pts]
             ax.plot(x, y, "-o", color=COL[name], lw=2, ms=4.5, label=name,
@@ -53,7 +62,7 @@ def main():
             ax.axhline(100 * raw[m], color=INK2, ls=":", lw=1)
             ax.text(0.62, 100 * raw[m], " uncompressed", color=INK2, fontsize=7.5, va="bottom", ha="right")
         ax.set_xscale("log")
-        ax.set_xlim(0.03, 0.7)
+        ax.set_xlim(0.028, 0.7)
         ax.set_xticks([0.05, 0.1, 0.2, 0.5]); ax.set_xticklabels(["0.05\n(320×)", "0.1\n(160×)", "0.2\n(80×)", "0.5\n(32×)"])
         ax.set_xlabel("bits per sample (compression vs fp16)", color=INK2, fontsize=8.5)
         ax.set_ylabel(lab, color=INK2, fontsize=8.5)

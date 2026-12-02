@@ -56,6 +56,9 @@ Figures: `grant/figures/`.
    **Its rate curve:** with one 8-bit codebook stage (0.089 bpp, ~180×) it matches DCT's MSE at the same rate
    (+0.006) and adds +4.4 NICE / +13 clf (10/10). At 0.105 bpp (~150×) its classifier accuracy (24.0) exceeds
    DCT's best grid point (22.4 at 0.52 bpp), i.e. **≥ 5× fewer bits for the same decodability**.
+   **With a coarser base (DCT keep 8, ≈ 0–4 Hz) + 2 RQ stages, 0.068 bpp (235×), it dominates DCT on every
+   axis at the same rate:** MSE −0.051 (10/10), NICE +7.1 (10/10), clf +15.3 (10/10). NICE 20.1 vs ~21.6
+   for uncompressed single trials. Replicated with a second codec seed (≤ 0.6 NICE per subject).
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -304,6 +307,20 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
   The NZ residual sits 4 NICE / 13–16 clf points above it at every rate, while costing ≤ 0.08 MSE.
   NZ-feat classifier accuracy above ~0.1 bpp (24–26) exceeds raw single trials (~22). The codec removes
   trial noise the classifier would otherwise see.
+- **Coarser base: DCT keep 8 (≈ 0–4 Hz), step 2** (`results/hybrid2_keep8/`, 10 subjects):
+
+  | residual | objective | bpp | ratio | MSE | NICE | lin | clf | vs DCT: ΔMSE / ΔNICE / Δclf |
+  |---|---|---|---|---|---|---|---|---|
+  | RQ 2 stages | fid | 0.068 | 235× | 0.427 | 15.0 | 13.2 | 9.4 | −0.095 (10/10) / +2.0 / +2.9 |
+  | RQ 2 stages | NZ-feat | 0.068 | 235× | 0.470 | **20.1** | 18.9 | **21.8** | **−0.051 (10/10) / +7.1 (10/10) / +15.3 (10/10)** |
+  | RQ 4 stages | fid | 0.101 | 159× | 0.409 | 16.1 | 14.0 | 11.4 | −0.012 (7/10) / +0.7 / +3.0 |
+  | RQ 4 stages | NZ-feat | 0.101 | 159× | 0.456 | 20.6 | 19.8 | 24.6 | +0.036 / +5.2 (10/10) / +16.2 (10/10) |
+
+  Moving bits from the DCT layer to the task-trained layer pays: at 235× the hybrid is better than DCT on
+  fidelity **and** decodability for every subject. The keep-16 base is better only above ~0.12 bpp on MSE.
+- **Seed replication of the best configuration** (`results/hybrid2_s1/`, keep-16 + post-filter + RQ 256×4,
+  10 subjects): NZ-feat 0.138 bpp, MSE 0.435, NICE 20.5, clf 25.6 (seed 0: 0.434 / 20.6 / 25.6). Per-subject
+  seed differences −0.5 to +0.1 NICE. NZ − fid +2.5 to +6.0 NICE, 10/10, p = 0.002.
 - A **fixed-length** RQ enhancement layer matches the entropy-coded scalar residual (NZ: 19.0 vs 19.3
   NICE at the same rate). The whole hybrid then needs only the DCT entropy coder plus fixed-width indices.
 - The **35k-parameter** residual codec keeps ~93% of the NZ gain (17.9 vs 19.3 NICE; fid 14.2) at

@@ -420,6 +420,10 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
     NICE (−0.1) and harmful on clf (−1.6, p = 0.01) and MSE (+0.03, 10/10). Practical rule: **use the pooled codec as-is**
     unless a well-trained judge for the person exists. A judge needs far more labelled data than the codec does
     (cf. the data-scale and fMRI results).
+  - **Label-free adaptation through the 9 training subjects' judges** (feature matching on the new person's *unlabelled*
+    epochs; `results/hybrid_adapt_steps3000_pooljudge/`): n = 4,000 is slightly harmful (NICE −0.4, 0/10; clf −1.6). n = 16,000
+    gives a small, safe gain: MSE −0.010 (10/10, p = 0.002), lin +0.5 (9/10, p = 0.01), NICE +0.2 and clf +0.8 (n.s.).
+    Unlabelled recordings can fine-tune the pooled codec a little. Large gains need a person-specific judge.
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
@@ -541,7 +545,8 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: few-shot adaptation (label-free hurts; 4k epochs + judge closes most of the gap).
 - Done: longer adaptation (16k epochs ≈ per-subject quality).
 - Done: strict few-shot adaptation (negative: a weak judge degrades the codec).
-- Running: label-free adaptation through the ensemble of the 9 training subjects' judges.
+- Done: label-free adaptation via the pooled judges (small gain at 16k unlabelled epochs).
+- Running: cross-subject with 4× pooled data (32k epochs per subject).
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

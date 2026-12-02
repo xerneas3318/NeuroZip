@@ -16,9 +16,11 @@ import torch.nn as nn
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nzlab as L
-from exp_hybrid import Hybrid, load_judges
+from exp_hybrid import Hybrid, load_judges, MOD, TAG   # NZ_MOD=meg -> MEG data + rd_meg judges
+STEP = float(os.environ.get("NZ_H2_STEP", "2.0"))      # DCT base quantizer step (keep 16)
 
 VARIANTS = os.environ.get("NZ_H2", "scalar,cond,rq,rq2,h16").split(",")
+OBJS = os.environ.get("NZ_H2_OBJS", "fid,nz,nz_feat").split(",")
 
 
 class CondHybrid(Hybrid):
@@ -79,19 +81,19 @@ class CondRQHybrid(RQHybrid):
 
 
 def main(subj):
-    out = L.RESULTS / "hybrid2" / f"{subj}.json"
+    out = L.RESULTS / ("hybrid2" + TAG + ("" if STEP == 2.0 else f"_step{STEP}")) / f"{subj}.json"
     res = L.json.loads(out.read_text()) if out.exists() else {}
-    if "secs" in res and all(v in res and len(res[v]) == 3 for v in VARIANTS):
+    if "secs" in res and all(v in res and all(o in res[v] for o in OBJS) for v in VARIANTS):
         return
     t0 = time.time()
-    d = L.load_dataset(subj)
+    d = L.load_dataset(subj, MOD)
     C, T = d["C"], d["T"]
     J, _ = load_judges(subj, C, T)
     clf = L.train_classifier(d, seed=300)
     xv = {v: x for v, (x, _) in d["views"].items()}
     hv = d["holdout_views"]
     std = L.DCTCodec.fit_std(d["x_train"], T, 16)
-    dct = L.DCTCodec(T, 16, 2.0, std)
+    dct = L.DCTCodec(T, 16, STEP, std)
     base_bpp = dct.rate_bpp(xv["single"])
 
     def score(fn):
@@ -113,16 +115,21 @@ def main(subj):
         "rq2": (lambda: RQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp), True),
         "h16": (lambda: Hybrid(L.Codec(C, T, hidden=16), dct, base_bpp), False),
         "cond_rq": (lambda: CondRQHybrid(L.RVQCodec(C, T, depth=4, K=256), dct, base_bpp, C), True),
+        "cond_rq1": (lambda: CondRQHybrid(L.RVQCodec(C, T, depth=1, K=256), dct, base_bpp, C), True),
+        "cond_rq2": (lambda: CondRQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp, C), True),
+        "cond_rq3": (lambda: CondRQHybrid(L.RVQCodec(C, T, depth=3, K=256), dct, base_bpp, C), True),
     }
     for var in VARIANTS:
-        if var in res and len(res[var]) == 3:
+        if var in res and all(o in res[var] for o in OBJS):
             continue
         mk, rvq = makers[var]
         L.seed_all(0)
         warm = L.train_codec(mk(), d, 0.5, (), 5, seed=0, rvq=rvq)
         st = {k: v.clone() for k, v in warm.state_dict().items()}
-        res[var] = {}
+        res.setdefault(var, {})
         for obj, cfg in [("fid", ()), ("nz", [(J["attn"], "img", 3.0)]), ("nz_feat", [(J["attn"], "feat", 3.0)])]:
+            if obj not in OBJS or obj in res[var]:
+                continue
             m = mk().to(L.DEV); m.load_state_dict(st)
             m = L.train_codec(m, d, 0.5, cfg, 5, seed=1, lr=1e-3, rvq=rvq)
             r = score(lambda x, m=m: L.reconstruct(m, x))

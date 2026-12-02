@@ -1,0 +1,35 @@
+{
+ "host": "Macbook-Pro",
+ "cpu": "arm",
+ "models": {
+  "hybrid h128 scalar": {
+   "params_total": 1165567,
+   "params_encoder": 573888,
+   "encode_ms": 0.48467125,
+   "decode_ms": 0.49496000000000046,
+   "realtime_factor_encode": 2063.254216131037
+  },
+  "hybrid h128 cond+RQ256x4": {
+   "params_total": 1226174,
+   "params_encoder": 573888,
+   "encode_ms": 0.6102158299999993,
+   "decode_ms": 0.6100447900000006,
+   "realtime_factor_encode": 1638.764435199921
+  },
+  "hybrid h16 scalar": {
+   "params_total": 34703,
+   "params_encoder": 23408,
+   "encode_ms": 0.19136728999999963,
+   "decode_ms": 0.1577902099999995,
+   "realtime_factor_encode": 5225.553437058141
+  },
+  "hybrid h16 RQ256x4": {
+   "params_total": 34703,
+   "params_encoder": 23408,
+   "encode_ms": 0.32591499999999995,
+   "decode_ms": 0.18690853999999923,
+   "realtime_factor_encode": 3068.284675452189
+  }
+ },
+ "dct_only_ms": 0.031177709999999918
+}

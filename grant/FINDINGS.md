@@ -290,6 +290,11 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
 - The **35k-parameter** residual codec keeps ~93% of the NZ gain (17.9 vs 19.3 NICE; fid 14.2) at
   ~110×. That is a hybrid small enough for a microcontroller-class encoder.
 
+**Hybrid on CPU** (`exp_edge_hybrid.py`, Apple M4, 1 thread, PyTorch eager, 1 s of 63-ch EEG):
+DCT base alone 0.03 ms. Hybrid h128 scalar: encode 0.49 ms / decode 0.50 ms. **Best config (cond + RQ 256×4): encode
+0.61 ms / decode 0.61 ms (~1,600× real time)**, 574k encoder params. h16 scalar: 0.19 / 0.16 ms (23k encoder
+params); h16 RQ: 0.33 / 0.19 ms (+128 KB fp32 codebooks). The DCT layer is ~5% of encode cost.
+
 **Edge / CPU** (`results/edge_*.json`, 1 thread):
 
 | codec | params | int8 ONNX | encode MACs per 1 s | M4 encode (int8) | x86 encode (fp32) |
@@ -348,6 +353,18 @@ base (keep 16, step 1.0)** + NZ residual λ 0.5: 0.185 bpp, MSE 0.229, NICE 20.9
 lin +1.4**. On MEG the hybrid beats DCT on both fidelity and decodability at ~0.11 and ~0.19 bpp, but its
 task gain over the fidelity-trained residual is uneven across subjects (NICE −0.4 to +3.7). The MEG
 effect is real but smaller than on EEG.
+
+MEG hybrid v2 (`results/hybrid2_meg_step1.0/`, keep 16 / step 1.0 base, 4 subjects), vs the DCT envelope at matched rate:
+
+| residual | objective | bpp | MSE | NICE | lin | ΔMSE / ΔNICE / Δlin vs DCT |
+|---|---|---|---|---|---|---|
+| scalar | fid | 0.179 | 0.202 | 19.4 | 11.8 | −0.112 (4/4) / +0.3 / +0.2 |
+| scalar | NZ-feat | 0.188 | 0.240 | 20.8 | 13.0 | −0.063 (4/4) / +1.6 (4/4) / +1.2 (4/4) |
+| cond | NZ-feat | 0.186 | 0.256 | 20.4 | 13.6 | −0.049 (4/4) / +1.2 (4/4) / +1.8 (4/4) |
+| cond + RQ 256×4 | NZ-feat | 0.174 (fixed) | 0.299 | 20.3 | 13.0 | −0.024 (4/4) / +1.3 (3/4) / +1.4 (4/4) |
+
+On MEG every hybrid beats DCT on MSE and decodability at the same rate. The post-filter, a win on EEG,
+does not help here (slightly worse MSE, same NICE). The fixed-length RQ layer costs fidelity but keeps the task gain.
 
 ## Negative results / things that did not work
 

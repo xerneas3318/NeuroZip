@@ -77,6 +77,43 @@ class Linear(nn.Module):
         return self.fc(self.norm(p.flatten(1)))
 
 
+class DCTTop:
+    """Energy-ordered transform codec: per channel, keep the k DCT coefficients with the highest TRAIN variance
+    (not just the lowest frequencies), scale by their train std, uniform quantization, empirical-entropy rate.
+    The fair classical baseline for broadband signals (EMG), where low-pass DCT discards the task band."""
+    def __init__(self, x_train, T, k, step, n=4000):
+        M = L.DCTCodec(T, T, 1.0, torch.ones(1, T)).M
+        g = torch.Generator().manual_seed(0)
+        idx = torch.randperm(x_train.shape[0], generator=g)[:n]
+        c = x_train[idx].to(L.DEV).float() @ M.t()                       # (n, C, T)
+        var = c.var(0)                                                    # (C, T)
+        self.sel = var.topk(k, dim=1).indices                             # (C, k)
+        self.std = var.gather(1, self.sel).sqrt().clamp_min(1e-4)         # (C, k)
+        self.M, self.T, self.k, self.step = M, T, k, step
+
+    @torch.no_grad()
+    def roundtrip(self, x):
+        c = x @ self.M.t()
+        ck = c.gather(2, self.sel[None].expand(x.shape[0], -1, -1)) / self.std
+        q = torch.round(ck / self.step)
+        full = torch.zeros_like(c)
+        full.scatter_(2, self.sel[None].expand(x.shape[0], -1, -1), q * self.step * self.std)
+        return full @ self.M, q
+
+    @torch.no_grad()
+    def rate_bpp(self, x, batch=2000):
+        qs = torch.cat([self.roundtrip(x[i:i + batch].to(L.DEV).float())[1].to(torch.int32).cpu()
+                        for i in range(0, x.shape[0], batch)])
+        Q, C, K = qs.shape
+        q = qs.reshape(Q, -1).numpy()
+        bits = 0.0
+        for j in range(q.shape[1]):
+            _, cnt = np.unique(q[:, j], return_counts=True)
+            p = cnt / Q
+            bits += -(p * np.log2(p)).sum()
+        return bits / (C * self.T)
+
+
 class EmbView(nn.Module):
     def __init__(self, m):
         super().__init__(); self.m = m
@@ -139,7 +176,8 @@ def metrics(logits, y, task):
 def run(name, seed=0):
     out = L.RESULTS / "mod" / f"{name}_s{seed}.json"
     res = L.json.loads(out.read_text()) if out.exists() else {}
-    if "secs" in res:
+    extra = os.environ.get("NZ_MOD_EXTRA", "")             # e.g. "dcte": add a section to a finished run
+    if "secs" in res and not extra:
         return
     t0 = time.time()
     raw = mods.load(name)
@@ -194,6 +232,23 @@ def run(name, seed=0):
             xh = torch.cat([dc.roundtrip(xte[i:i + 1000].to(L.DEV))[0].cpu() for i in range(0, xte.shape[0], 1000)])
             r = score(xh); r["bpp"] = float(dc.rate_bpp(xte)); res["dct"][key] = r; line(f"dct keep={keep} step={step}", r)
     L.save_json(res, out)
+
+    # ---- energy-ordered DCT (fair classical baseline for broadband signals)
+    if "dcte" in extra or "dcte" not in res:
+        res.setdefault("dcte", {})
+        for kf in (64, 32, 16, 8, 4):
+            k = max(2, round(T / kf))
+            for step in (1.0, 2.0, 4.0):
+                key = f"{k}_{step}"
+                if key in res["dcte"]:
+                    continue
+                dc = DCTTop(d["x_train"], T, k, step)
+                xh = torch.cat([dc.roundtrip(xte[i:i + 1000].to(L.DEV))[0].cpu() for i in range(0, xte.shape[0], 1000)])
+                r = score(xh); r["bpp"] = float(dc.rate_bpp(xte)); res["dcte"][key] = r; line(f"dcte k={k} step={step}", r)
+        res["dcte_note"] = "evaluators retrained in this pass (same seeds)" if extra else ""
+        L.save_json(res, out)
+        if extra:
+            return
 
     # ---- learned codecs
     res.setdefault("codecs", {})

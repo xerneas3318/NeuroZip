@@ -585,10 +585,19 @@ fixed 8-bit codes per latent step cost ~0.69 bpp. The plain NZ codec is the bett
 NZ at 0.160 bpp beats the fidelity codec at 2× the bits (0.740 vs 0.662). At 0.345 bpp it keeps 88% of uncompressed
 accuracy. Two caveats:
 - **The DCT baseline is unfair for EMG.** It keeps the lowest coefficients (≤ 128 Hz here), but EMG power is at
-  20–450 Hz, so DCT scores 0.06–0.45. A band-pass or energy-ordered transform codec is the right classical baseline (next).
+  20–450 Hz, so DCT scores 0.06–0.45. The energy-ordered transform codec below fixes the band issue and does no better
+  (0.30 at NZ's rate).
 - **The DCT-base hybrid fails on EMG, with judge gaming.** Its low-pass base discards the signal, and the NZ residual then
   satisfies the judge (0.86) far more than the independent CNN (0.55). The hybrid suits signals whose task information
   is low-frequency (EEG, MEG, ECoG high-gamma envelope). The plain NZ codec is the choice for broadband signals.
+
+**Fair classical baseline** (`dcte` in `results/mod/`): an energy-ordered transform codec keeps, per channel, the k DCT
+coefficients with the highest train variance (not just the lowest frequencies), with the same quantization and
+entropy-coded rate. It answers the objection that low-pass DCT is unfair for broadband signals. It changes nothing.
+At the NZ codec's own rate, energy-ordered DCT reaches ECG AUROC 0.660 (NZ 0.900), EMG 0.303 (NZ 0.740; low-pass 0.337) and
+ECoG hybrid − energy DCT +0.029 (9/9, p = 0.004; low-pass: +0.031). Neither classical codec reaches NZ's ECG or EMG accuracy
+anywhere in its grid (up to ~0.5 bpp). On ECoG, energy DCT needs 4–9× the hybrid's bits on the 5 patients where it gets
+there at all. (Evaluators were retrained for this pass with the same seeds.)
 
 **Across modalities.** The task term matters in proportion to how small a part of the recording the task information is.
 It is large for EEG/MEG single trials, ECoG word identity, sleep stage and gesture. It is negligible for ECG diagnosis,

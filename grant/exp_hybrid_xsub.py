@@ -25,7 +25,8 @@ SUBS = [f"sub-{i:02d}" for i in range(1, 11)]
 C, T = 63, 250
 PER = int(os.environ.get("NZ_XS_PER", "8000"))      # train epochs per training subject
 KEEP = int(os.environ.get("NZ_XS_KEEP", "8"))       # DCT base keep
-DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}")
+SEED = int(os.environ.get("NZ_XS_SEED", "0"))      # codec + pool-sampling seed
+DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}") + ("" if SEED == 0 else f"_s{SEED}")
 # NOTE: folds run from one cached 10-subject pool (rows of the held-out subject are excluded by index);
 # the per-subject epoch sample therefore differs from the first 8,000-epoch run (which loaded 9 per fold).
 
@@ -63,10 +64,40 @@ def train(m, P, judges, epochs, seed, lr, feat, idx):
 _POOL = {}
 
 
+def pooled_data_lowmem(subjects, per_subject, seed):
+    """Same rows / normalization as exp_pooled.pooled_data, but written into one preallocated fp16 buffer
+    (no list + torch.cat, which doubles peak RAM: 32k epochs x 10 subjects OOM-killed the original)."""
+    fe = L._clip_feats("train")["img_features"]
+    n = len(subjects) * per_subject
+    x = torch.empty((n, C, T), dtype=torch.float16)
+    ti, sid = [], []
+    for k, s in enumerate(subjects):
+        tr = torch.load(L.EEG_DIR / s / "train.pt", weights_only=False, map_location="cpu")
+        xs = np.asarray(tr["eeg"])
+        N, R = xs.shape[:2]
+        sub = xs[::8].astype(np.float32)
+        mean = sub.mean(axis=(0, 1, 3)); std = sub.std(axis=(0, 1, 3)) + 1e-6
+        del sub
+        g = np.random.default_rng(seed + k)
+        sel = np.sort(g.choice(N * R, per_subject, replace=False))
+        flat = xs.reshape(N * R, C, T)
+        for i in range(0, per_subject, 4000):
+            blk = flat[sel[i:i + 4000]].astype(np.float32)
+            x[k * per_subject + i: k * per_subject + i + blk.shape[0]] = torch.from_numpy(
+                (blk - mean[None, :, None]) / std[None, :, None]).half()
+        paths = np.asarray(tr["img"]).reshape(-1)[sel]
+        ti.append(torch.stack([fe[str(p)].float() for p in paths]))
+        sid.append(torch.full((per_subject,), k, dtype=torch.long))
+        del tr, xs, flat
+        L.log(f"  pooled(lowmem): loaded {s}")
+    return {"x_train": x.pin_memory() if n * C * T * 2 < 8e9 else x,
+            "t_img": torch.cat(ti).to(L.DEV), "sid": torch.cat(sid).to(L.DEV)}
+
+
 def pool():
     """All 10 subjects loaded once per process; folds select rows by subject id."""
     if not _POOL:
-        _POOL["P"] = pooled_data(SUBS, PER, seed=0)
+        _POOL["P"] = (pooled_data_lowmem if PER > 16000 else pooled_data)(SUBS, PER, seed=SEED * 100)
         _POOL["judges"] = [load_judges(s, C, T)[0]["attn"] for s in SUBS]
     return _POOL["P"], _POOL["judges"]
 
@@ -107,13 +138,13 @@ def main(held):
         return r
 
     mk = lambda: CondRQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp, C)
-    L.seed_all(0)
-    warm = train(mk(), P, judges, 5, 0, 2e-3, False, idx)
+    L.seed_all(SEED)
+    warm = train(mk(), P, judges, 5, SEED * 10, 2e-3, False, idx)
     st = {k: v.clone() for k, v in warm.state_dict().items()}
     res = {"heldout": held, "train_subjects": tr_subs, "per_subject": PER, "keep": KEEP}
     for obj, feat in (("fid", False), ("nz_feat", True)):
         m = mk().to(L.DEV); m.load_state_dict(st)
-        m = train(m, P, judges, 5, 1, 1e-3, feat, idx)
+        m = train(m, P, judges, 5, SEED * 10 + 1, 1e-3, feat, idx)
         r = score(m)
         res[obj] = r
         s = r["single"]

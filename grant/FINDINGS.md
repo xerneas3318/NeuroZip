@@ -400,6 +400,13 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
 
   NICE saturates (32k − 16k: +0.1, n.s.). The classifier keeps improving (+0.9, 8/10, p = 0.014). About half the per-subject
   gap closes with pooled volume alone. The rest is subject-specific (cf. adaptation above).
+- **Seed replication** (16k pool, codec + pool-sampling seed 1, `results/hybrid_xsub_per16000_s1/`): MSE 0.467, NICE 18.3,
+  lin 16.7, clf 19.0 (seed 0: 0.470 / 18.3 / 16.7 / 18.3). Per-subject NICE differences are −0.4 to +0.4. Vs DCT: NICE +5.5,
+  lin +5.7, clf +12.6, MSE −0.060 (all 10/10, p = 0.002).
+- **Cross-subject on MEG** (4 folds: train on 3 subjects, test on the 4th; 16k epochs each; keep-8 base, 318×;
+  `results/hybrid_xsub_per16000_meg/`): NZ-feat MSE 0.461, NICE 13.8, lin 7.9, against DCT 0.659 / 6.7 / 4.6. That is **MSE −0.198,
+  NICE +7.1, lin +3.2, all 4/4** (DCT compared at its lowest rate, 0.057 bpp, i.e. with more bits). The within-subject MEG
+  codec reaches NICE 15.0. With only 3 training subjects the transfer still keeps ~85% of the within-subject gain.
 - **Cross-subject at 325×** (DCT keep 4 base + post-filter + RQ 256×2, 8k pool, `results/hybrid_xsub_keep4/`, 0.049 bpp):
   NZ-feat MSE 0.500, NICE 16.6, lin 15.1, clf 16.2, against DCT at the same rate 0.630 / 9.6 / – / 4.6. That is **MSE −0.130,
   NICE +7.0, clf +11.6, all 10/10 (p = 0.002)**. The within-subject codec reaches 0.491 / 19.3 / 21.1. The fidelity-trained
@@ -557,7 +564,7 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: strict few-shot adaptation (negative: a weak judge degrades the codec).
 - Done: label-free adaptation via the pooled judges (small gain at 16k unlabelled epochs).
 - Done: pool-size scaling 8k / 16k / 32k.
-- Running: seed replication of the 16k cross-subject run.
+- Done: cross-subject seed replication; cross-subject on MEG.
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

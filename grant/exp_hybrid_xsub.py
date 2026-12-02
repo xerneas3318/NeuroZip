@@ -21,12 +21,13 @@ from exp_hybrid2 import CondRQHybrid
 from exp_pooled import pooled_data
 
 import os
-SUBS = [f"sub-{i:02d}" for i in range(1, 11)]
-C, T = 63, 250
+MOD = os.environ.get("NZ_MOD", "eeg")               # eeg | meg (exp_hybrid reads the same variable for judges)
+SUBS = [f"sub-{i:02d}" for i in range(1, 11 if MOD == "eeg" else 5)]
+C, T = (63, 250) if MOD == "eeg" else (271, 201)
 PER = int(os.environ.get("NZ_XS_PER", "8000"))      # train epochs per training subject
 KEEP = int(os.environ.get("NZ_XS_KEEP", "8"))       # DCT base keep
 SEED = int(os.environ.get("NZ_XS_SEED", "0"))      # codec + pool-sampling seed
-DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}") + ("" if SEED == 0 else f"_s{SEED}")
+DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}") + ("" if SEED == 0 else f"_s{SEED}") + ("" if MOD == "eeg" else "_meg")
 # NOTE: folds run from one cached 10-subject pool (rows of the held-out subject are excluded by index);
 # the per-subject epoch sample therefore differs from the first 8,000-epoch run (which loaded 9 per fold).
 
@@ -67,25 +68,34 @@ _POOL = {}
 def pooled_data_lowmem(subjects, per_subject, seed):
     """Same rows / normalization as exp_pooled.pooled_data, but written into one preallocated fp16 buffer
     (no list + torch.cat, which doubles peak RAM: 32k epochs x 10 subjects OOM-killed the original)."""
-    fe = L._clip_feats("train")["img_features"]
+    if MOD == "eeg":
+        fe = L._clip_feats("train")["img_features"]
+    else:
+        fe = torch.load(L.MEG_DIR.parent / "ViT-B-32_features_train.pt", weights_only=False)["img_features"]
+    root = L.EEG_DIR if MOD == "eeg" else L.MEG_DIR
     n = len(subjects) * per_subject
     x = torch.empty((n, C, T), dtype=torch.float16)
     ti, sid = [], []
     for k, s in enumerate(subjects):
-        tr = torch.load(L.EEG_DIR / s / "train.pt", weights_only=False, map_location="cpu")
-        xs = np.asarray(tr["eeg"])
+        tr = torch.load(root / s / "train.pt", weights_only=False, map_location="cpu")
+        xs = np.asarray(tr["eeg"] if "eeg" in tr else tr["meg"])
+        if xs.ndim == 3:
+            xs = xs[:, None]
         N, R = xs.shape[:2]
         sub = xs[::8].astype(np.float32)
         mean = sub.mean(axis=(0, 1, 3)); std = sub.std(axis=(0, 1, 3)) + 1e-6
         del sub
+        allp = np.asarray(tr["img"], dtype=object).astype(str)
+        allp = (np.repeat(allp[:, None], R, axis=1) if allp.ndim == 1 and len(allp) == N else allp).reshape(-1)
+        valid = np.flatnonzero(np.array([p in fe for p in allp]))      # rows with a CLIP feature (MEG drops a few)
         g = np.random.default_rng(seed + k)
-        sel = np.sort(g.choice(N * R, per_subject, replace=False))
+        sel = np.sort(valid[g.choice(len(valid), per_subject, replace=False)])
         flat = xs.reshape(N * R, C, T)
         for i in range(0, per_subject, 4000):
             blk = flat[sel[i:i + 4000]].astype(np.float32)
             x[k * per_subject + i: k * per_subject + i + blk.shape[0]] = torch.from_numpy(
                 (blk - mean[None, :, None]) / std[None, :, None]).half()
-        paths = np.asarray(tr["img"]).reshape(-1)[sel]
+        paths = allp[sel]
         ti.append(torch.stack([fe[str(p)].float() for p in paths]))
         sid.append(torch.full((per_subject,), k, dtype=torch.long))
         del tr, xs, flat
@@ -97,7 +107,7 @@ def pooled_data_lowmem(subjects, per_subject, seed):
 def pool():
     """All 10 subjects loaded once per process; folds select rows by subject id."""
     if not _POOL:
-        _POOL["P"] = (pooled_data_lowmem if PER > 16000 else pooled_data)(SUBS, PER, seed=SEED * 100)
+        _POOL["P"] = (pooled_data_lowmem if (PER > 16000 or MOD != "eeg") else pooled_data)(SUBS, PER, seed=SEED * 100)
         _POOL["judges"] = [load_judges(s, C, T)[0]["attn"] for s in SUBS]
     return _POOL["P"], _POOL["judges"]
 
@@ -115,7 +125,7 @@ def main(held):
     std = L.DCTCodec.fit_std(P["x_train"][samp], T, KEEP)
     dct = L.DCTCodec(T, KEEP, 2.0, std)
 
-    d = L.load_dataset(held)
+    d = L.load_dataset(held, MOD)
     J, _ = load_judges(held, C, T)
     clf = L.train_classifier(d, seed=300)
     xv = {v: x for v, (x, _) in d["views"].items()}

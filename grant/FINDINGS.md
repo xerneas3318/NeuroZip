@@ -61,7 +61,9 @@ Figures: `grant/figures/`.
    for uncompressed single trials. Replicated with a second codec seed (≤ 0.6 NICE per subject).
    Pushing further, a keep-4 base (≈ 0–2 Hz) + 2 RQ stages at **0.049 bpp (325×)**: NICE 19.3, clf 21.1 (raw ~22),
    MSE −0.135 vs DCT, NICE +9.6, clf +16.4 (all 10/10). At **484×**: NICE 17.6, clf 15.1. The DCT grid's
-   lowest point (0.041 bpp) reaches NICE 7.7 / clf 3.4.
+   lowest point (0.041 bpp) reaches NICE 7.7 / clf 3.4. The 235× result replicates with a second codec seed
+   (per-subject ΔNICE −0.3 to +0.3). **It transfers to MEG:** keep-8 base + 2 RQ stages at 318×: MSE −0.169,
+   NICE +8.3, linear +4.5 vs DCT (4/4 subjects).
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -418,6 +420,20 @@ MEG hybrid v2 (`results/hybrid2_meg_step1.0/`, keep 16 / step 1.0 base, 4 subjec
 
 On MEG every hybrid beats DCT on MSE and decodability at the same rate. The post-filter, a win on EEG,
 does not help here (slightly worse MSE, same NICE). The fixed-length RQ layer costs fidelity but keeps the task gain.
+
+**MEG at extreme rates** (DCT keep 8 base + post-filter + RQ 256×2, 4 subjects; `results/hybrid2_meg_keep8/`,
+`results/hybrid2_meg_step1.0_keep8/`):
+
+| base step | objective | bpp | ratio | MSE | NICE | lin | ΔMSE / ΔNICE / Δlin vs DCT |
+|---|---|---|---|---|---|---|---|
+| 2.0 | fid | 0.050 | 318× | 0.382 | 11.5 | 7.2 | −0.276 / +4.8 / +2.6 (4/4) |
+| 2.0 | NZ-feat | 0.050 | 318× | 0.489 | **15.0** | 9.2 | **−0.169 / +8.3 / +4.5 (4/4)** |
+| 1.0 | fid | 0.085 | 187× | 0.304 | 16.4 | 9.8 | −0.203 / +4.1 / +2.6 (4/4) |
+| 1.0 | NZ-feat | 0.085 | 187× | 0.381 | **18.7** | 11.5 | −0.125 / +6.4 / +4.3 (4/4) |
+
+(MEG DCT grid's lowest rate is 0.057 bpp, so the 318× row is compared with DCT at more bits. Uncompressed
+MEG single-trial NICE ≈ 24.4.) As on EEG, the coarse-base hybrid dominates DCT at extreme rates. The task-trained
+residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out classifier stays near chance.
 
 ## Negative results / things that did not work
 

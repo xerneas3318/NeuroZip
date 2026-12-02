@@ -1,0 +1,110 @@
+"""Cross-subject hybrid: train the DCT-base + NeuroZip-residual codec on 9 subjects, test on the 10th.
+
+Best extreme-rate configuration (DCT keep 8 / step 2 base, RQ 256x2 residual + post-filter, ~235x).
+Training pool: 8,000 random train epochs from each of the 9 other subjects (z-scored per subject).
+Feature matching runs each training epoch through ITS OWN subject's frozen CLIP judge (the seed-0
+exp_rd judges), so no judge for the held-out subject is ever used in training. The held-out subject
+contributes nothing but its own channel normalization at encode time.
+Evaluated on the held-out subject's test set with its own evaluators (NICE / linear / held-out
+classifier), the same protocol as every other result. Compare with the within-subject codec
+(results/hybrid2_keep8) and DCT.
+Results: grant/results/hybrid_xsub/<heldout>.json
+"""
+import math, sys, time, torch
+import numpy as np
+import torch.nn.functional as F
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import nzlab as L
+from exp_hybrid import load_judges
+from exp_hybrid2 import CondRQHybrid
+from exp_pooled import pooled_data
+
+SUBS = [f"sub-{i:02d}" for i in range(1, 11)]
+C, T = 63, 250
+
+
+def train(m, P, judges, epochs, seed, lr, feat):
+    L.seed_all(seed)
+    m = m.to(L.DEV).train()
+    opt = torch.optim.Adam(m.parameters(), lr=lr)
+    n = P["x_train"].shape[0]; batch = 256
+    steps = epochs * math.ceil(n / batch)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.05)
+    for _ in range(epochs):
+        for b in L.batches(n, batch, True):
+            sel = b.to(L.DEV)
+            x = L.getx(P, sel)
+            xh, commit = m(x)
+            loss = F.mse_loss(xh, x) + 0.25 * commit
+            if feat:
+                sid = P["sid"][sel]
+                tl = 0.0
+                for k in sid.unique().tolist():
+                    mk = sid == k
+                    j = judges[k]
+                    with torch.no_grad():
+                        tgt = j(x[mk])
+                    tl = tl + mk.float().sum() * (1 - F.cosine_similarity(j(xh[mk]), tgt, dim=-1)).mean()
+                loss = loss + 3.0 * tl / x.shape[0]
+            opt.zero_grad(set_to_none=True); loss.backward()
+            torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0)
+            opt.step(); sched.step()
+    return m.eval()
+
+
+def main(held):
+    out = L.RESULTS / "hybrid_xsub" / f"{held}.json"
+    if out.exists() and "secs" in L.json.loads(out.read_text()):
+        return
+    t0 = time.time()
+    tr_subs = [s for s in SUBS if s != held]
+    P = pooled_data(tr_subs, 8000, seed=0)
+    judges = [load_judges(s, C, T)[0]["attn"] for s in tr_subs]
+    std = L.DCTCodec.fit_std(P["x_train"], T, 8)
+    dct = L.DCTCodec(T, 8, 2.0, std)
+
+    d = L.load_dataset(held)
+    J, _ = load_judges(held, C, T)
+    clf = L.train_classifier(d, seed=300)
+    xv = {v: x for v, (x, _) in d["views"].items()}
+    hv = d["holdout_views"]
+    base_bpp = dct.rate_bpp(xv["single"])
+    # keep only the eval pieces of the held-out subject; free its train set
+    d["x_train"] = None
+    torch.cuda.empty_cache()
+
+    def score(m):
+        xh, bpp = {}, None
+        for v, x in xv.items():
+            xh[v], b = L.reconstruct(m, x)
+            if v == "single":
+                bpp = float(np.mean(b))
+        hold = {k: (L.reconstruct(m, x)[0], r) for k, (x, r) in hv.items()}
+        xh.update(L.ct_views(xh["single"], d))
+        r = L.evaluate_recon(xh, d, J, clf, xv, hold_views=hold)
+        r["bpp"] = bpp
+        return r
+
+    mk = lambda: CondRQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp, C)
+    L.seed_all(0)
+    warm = train(mk(), P, judges, 5, 0, 2e-3, feat=False)
+    st = {k: v.clone() for k, v in warm.state_dict().items()}
+    res = {"heldout": held, "train_subjects": tr_subs, "per_subject": 8000}
+    for obj, feat in (("fid", False), ("nz_feat", True)):
+        m = mk().to(L.DEV); m.load_state_dict(st)
+        m = train(m, P, judges, 5, 1, 1e-3, feat)
+        r = score(m)
+        res[obj] = r
+        s = r["single"]
+        L.log(f"xsub {held} {obj:7s} bpp={r['bpp']:.4f} mse={s['mse']:.3f} nice={s['nice']['img_top5']:.3f} "
+              f"lin={s['lin']['img_top5']:.3f} clf={r['holdout']['single_unseen']:.3f}")
+        L.save_json(res, out)
+    res["secs"] = time.time() - t0
+    L.save_json(res, out)
+
+
+if __name__ == "__main__":
+    for s in sys.argv[1:]:
+        main(s)
+        torch.cuda.empty_cache()

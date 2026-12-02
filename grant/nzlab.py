@@ -764,6 +764,8 @@ def task_loss(xh, sel, d, judges_cfg):
             tot = tot + w * (1 - F.cosine_similarity(j(xh), F.normalize(d["t_txt"][sel], dim=-1), dim=-1)).mean()
         elif kind == "cls":
             tot = tot + w * F.cross_entropy(j(xh), d["y_train"][sel])
+        elif kind == "bce":
+            tot = tot + w * F.binary_cross_entropy_with_logits(j(xh), d["y_train"][sel])
         elif kind == "feat":
             # feature-matching to the judge's embedding of the ORIGINAL epoch
             with torch.no_grad():

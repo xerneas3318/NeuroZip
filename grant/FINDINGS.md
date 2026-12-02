@@ -516,6 +516,43 @@ does not help here (slightly worse MSE, same NICE). The fixed-length RQ layer co
 MEG single-trial NICE ≈ 24.4.) As on EEG, the coarse-base hybrid dominates DCT at extreme rates. The task-trained
 residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out classifier stays near chance.
 
+## Beyond EEG/MEG: other signals and tasks (`exp_mod.py`, `mods.py`, `results/mod/`)
+
+Same codec family, DCT baseline and hybrid as the EEG work. The judge is swapped for each dataset's own task: a 1-D
+CNN classifier (or, for ECoG, a contrastive word-embedding model) trained on raw training windows and frozen.
+Scoring uses two evaluators that never enter any codec loss, both trained on raw training data: **cnn2**, a different
+CNN (other kernels, width and seed), and **lin**, a linear model on per-channel log power spectra (shift-invariant).
+A linear model on the raw time series is at chance for ECG, where beats are not time-locked. Splits never share a
+patient, subject or story section. Single seed per dataset.
+
+| dataset | signal | windows (train / test) | task, metric | uncompressed cnn2 / lin |
+|---|---|---|---|---|
+| PTB-XL 1.0.3 | 12-lead ECG, 10 s @ 100 Hz | 19,230 / 2,158 (patient-disjoint fold 10) | 5 diagnostic superclasses, macro AUROC | 0.908 / 0.847 |
+| Podcast ECoG (OpenNeuro ds005574) | high-gamma, 72–235 electrodes, 2 s word windows @ 64 Hz | ~4,100 / ~1,030 per patient (last 20% of story) | word → GPT-2-XL layer-24 embedding (PCA-50), percentile rank (chance 0.5) | 0.576 / 0.53 (9-patient mean) |
+
+**ECG (PTB-XL): learned compression wins, the task term barely matters.** A fidelity-only learned codec keeps
+AUROC 0.888 at 0.118 bpp (135×). DCT needs 0.43 bpp to reach 0.743. NeuroZip feature matching gives 0.900
+(0.161 bpp). The hybrid with a NeuroZip residual reaches 0.906 / lin 0.856 at 0.192 bpp (83×), against 0.899 / 0.853
+for the same hybrid with a fidelity residual. Diagnosis dominates the ECG waveform, so a good fidelity codec already
+keeps it. **Boundary:** task-aware compression pays when the task signal is a small part of the recording, not when
+it is the recording.
+
+**Intracranial ECoG, 9 patients: the EEG result transfers.** Mean cnn2 percentile rank (uncompressed 0.576) and the
+share of above-chance decodability kept:
+
+| codec | bpp | cnn2 | kept |
+|---|---|---|---|
+| fidelity only (λ 0.5) | ~0.02 | 0.508 | 10% |
+| hybrid (DCT keep 4 + RQ 2 stages), fidelity residual | ~0.05 | 0.526 | 34% |
+| NeuroZip feature matching (λ 0.5) | ~0.05 | 0.546 | 60% |
+| **hybrid, NeuroZip residual** | **~0.05 (~320×)** | **0.557** | **75%** |
+
+NZ-feat − fid +0.038 (9/9, p = 0.004). Hybrid NZ − hybrid fid +0.031 (8/9, p = 0.008). Hybrid NZ vs the DCT envelope
+at the same rate +0.031 (9/9, p = 0.004). The label-free feature-matching term beats the labelled embedding loss
+(0.546 vs 0.531). As on EEG, the training judge scores above uncompressed (judge gaming), so only cnn2 counts. Two
+patients with almost no word signal (sub-02, sub-05: raw ≤ 0.53) contribute little either way. The linear evaluator
+barely decodes words even uncompressed, so it cannot separate codecs here.
+
 ## Negative results / things that did not work
 
 - The conv-autoencoder family is a **poor fidelity codec** for EEG: single-trial MSE ~0.7 where DCT gets

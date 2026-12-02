@@ -53,6 +53,9 @@ Figures: `grant/figures/`.
    DCT layer. With feature matching it gives NICE 20.6, clf 25.6, MSE 0.43 at a fixed 0.138 bpp (~116×).
    That is the same task score as the entropy-coded residual at 20% fewer bits, and +3.6 NICE / +14.1 clf
    over DCT at matched rate (10/10). A 35k-parameter residual keeps ~93% of the gain.
+   **Its rate curve:** with one 8-bit codebook stage (0.089 bpp, ~180×) it matches DCT's MSE at the same rate
+   (+0.006) and adds +4.4 NICE / +13 clf (10/10). At 0.105 bpp (~150×) its classifier accuracy (24.0) exceeds
+   DCT's best grid point (22.4 at 0.52 bpp), i.e. **≥ 5× fewer bits for the same decodability**.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -285,6 +288,21 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
   Against the entropy-coded scalar residual, NZ is +0.27 NICE (9/10, p = 0.01) at slightly lower rate. NZ-feat
   is equal on NICE (p = 0.92), +1.0 lin (10/10) and +0.5 clf, at 0.138 vs 0.172 bpp. A fully fixed-length
   enhancement layer is not a compromise.
+- **Rate curve of the best configuration** (post-filter + RQ, 1–4 stages of 256 codewords; DCT16 base;
+  10 subjects; vs the per-subject DCT envelope at the same bpp):
+
+  | stages | bpp | ratio | MSE fid / NZ-feat | NICE fid / NZ-feat | clf fid / NZ-feat | NZ-feat vs DCT: ΔMSE / ΔNICE / Δclf |
+  |---|---|---|---|---|---|---|
+  | 1 | 0.089 | 179× | 0.421 / 0.455 | 15.0 / 19.1 | 9.3 / 20.9 | **+0.006** / +4.4 (10/10) / +13.1 (10/10) |
+  | 2 | 0.105 | 152× | 0.408 / 0.446 | 15.8 / 20.0 | 10.8 / 24.0 | +0.037 / +4.4 (10/10) / +15.4 (10/10) |
+  | 3 | 0.122 | 131× | 0.396 / 0.440 | 15.9 / 20.4 | 10.9 / 25.5 | +0.066 / +4.1 (10/10) / +16.1 (10/10) |
+  | 4 | 0.138 | 116× | 0.391 / 0.434 | 16.3 / 20.6 | 10.8 / 25.6 | +0.080 / +3.6 (10/10) / +14.1 (10/10) |
+
+  DCT grid for reference (10-subject means): 0.129 bpp → MSE 0.360 / NICE 16.7 / clf 9.3; 0.260 → 0.294 /
+  19.6 / 18.8; 0.521 → 0.231 / 20.0 / 22.4. The fidelity-trained residual tracks DCT (ΔNICE −0.7 to +0.3).
+  The NZ residual sits 4 NICE / 13–16 clf points above it at every rate, while costing ≤ 0.08 MSE.
+  NZ-feat classifier accuracy above ~0.1 bpp (24–26) exceeds raw single trials (~22). The codec removes
+  trial noise the classifier would otherwise see.
 - A **fixed-length** RQ enhancement layer matches the entropy-coded scalar residual (NZ: 19.0 vs 19.3
   NICE at the same rate). The whole hybrid then needs only the DCT entropy coder plus fixed-width indices.
 - The **35k-parameter** residual codec keeps ~93% of the NZ gain (17.9 vs 19.3 NICE; fid 14.2) at

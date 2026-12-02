@@ -26,18 +26,21 @@ C, T = 63, 250
 PER = int(os.environ.get("NZ_XS_PER", "8000"))      # train epochs per training subject
 KEEP = int(os.environ.get("NZ_XS_KEEP", "8"))       # DCT base keep
 DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}")
+# NOTE: folds run from one cached 10-subject pool (rows of the held-out subject are excluded by index);
+# the per-subject epoch sample therefore differs from the first 8,000-epoch run (which loaded 9 per fold).
 
 
-def train(m, P, judges, epochs, seed, lr, feat):
+def train(m, P, judges, epochs, seed, lr, feat, idx):
+    """idx: global row indices of the training pool (held-out subject excluded)."""
     L.seed_all(seed)
     m = m.to(L.DEV).train()
     opt = torch.optim.Adam(m.parameters(), lr=lr)
-    n = P["x_train"].shape[0]; batch = 256
+    n = idx.numel(); batch = 256
     steps = epochs * math.ceil(n / batch)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=lr * 0.05)
     for _ in range(epochs):
         for b in L.batches(n, batch, True):
-            sel = b.to(L.DEV)
+            sel = idx[b.to(L.DEV)]
             x = L.getx(P, sel)
             xh, commit = m(x)
             loss = F.mse_loss(xh, x) + 0.25 * commit
@@ -57,15 +60,28 @@ def train(m, P, judges, epochs, seed, lr, feat):
     return m.eval()
 
 
+_POOL = {}
+
+
+def pool():
+    """All 10 subjects loaded once per process; folds select rows by subject id."""
+    if not _POOL:
+        _POOL["P"] = pooled_data(SUBS, PER, seed=0)
+        _POOL["judges"] = [load_judges(s, C, T)[0]["attn"] for s in SUBS]
+    return _POOL["P"], _POOL["judges"]
+
+
 def main(held):
     out = L.RESULTS / DIR / f"{held}.json"
     if out.exists() and "secs" in L.json.loads(out.read_text()):
         return
     t0 = time.time()
     tr_subs = [s for s in SUBS if s != held]
-    P = pooled_data(tr_subs, PER, seed=0)
-    judges = [load_judges(s, C, T)[0]["attn"] for s in tr_subs]
-    std = L.DCTCodec.fit_std(P["x_train"], T, KEEP)
+    P, judges = pool()
+    idx = (P["sid"] != SUBS.index(held)).nonzero().squeeze(1)
+    g = torch.Generator().manual_seed(0)
+    samp = idx[torch.randperm(idx.numel(), generator=g)[:20000].to(idx.device)].sort().values.cpu()
+    std = L.DCTCodec.fit_std(P["x_train"][samp], T, KEEP)
     dct = L.DCTCodec(T, KEEP, 2.0, std)
 
     d = L.load_dataset(held)
@@ -92,12 +108,12 @@ def main(held):
 
     mk = lambda: CondRQHybrid(L.RVQCodec(C, T, depth=2, K=256), dct, base_bpp, C)
     L.seed_all(0)
-    warm = train(mk(), P, judges, 5, 0, 2e-3, feat=False)
+    warm = train(mk(), P, judges, 5, 0, 2e-3, False, idx)
     st = {k: v.clone() for k, v in warm.state_dict().items()}
     res = {"heldout": held, "train_subjects": tr_subs, "per_subject": PER, "keep": KEEP}
     for obj, feat in (("fid", False), ("nz_feat", True)):
         m = mk().to(L.DEV); m.load_state_dict(st)
-        m = train(m, P, judges, 5, 1, 1e-3, feat)
+        m = train(m, P, judges, 5, 1, 1e-3, feat, idx)
         r = score(m)
         res[obj] = r
         s = r["single"]

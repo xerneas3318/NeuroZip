@@ -67,7 +67,9 @@ Figures: `grant/figures/`.
 10. **The hybrid works on people it was never trained on.** Trained on 9 subjects and applied to the
    10th (no data or judge from the held-out person; 10 folds, ~240×), it beats DCT at the same rate on
    NICE +5.1, linear +5.0, classifier +9.8 (all 10/10, p = 0.002) and MSE −0.049 (9/10). That keeps ~70% of
-   the within-subject gain. Pooled training is a realistic deployment path: one codec per montage, not per person.
+   the within-subject gain. Doubling the pooled data (16k epochs per subject) raises that to ~77% and makes
+   every metric 10/10, including MSE. More pooled data keeps helping. Pooled training is a realistic deployment
+   path: one codec per montage, not per person.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -382,6 +384,11 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
 - Cross-subject NZ-feat vs cross-subject fid: NICE +1.2 to +4.4, 10/10 (p = 0.002). The task term transfers.
 - Against within-subject training: −2.2 NICE, −5.5 clf. It keeps ~70% of the within-subject NICE gain over DCT. The
   fidelity-trained hybrid transfers essentially losslessly (−0.2 NICE).
+- **2× pooled data** (16,000 epochs per training subject; folds run from one cached 10-subject pool,
+  `results/hybrid_xsub_per16000/`): NZ-feat MSE 0.470, NICE 18.3, lin 16.7, clf 18.3. Vs DCT: NICE +5.5, clf +12.0,
+  MSE −0.058 (**all 10/10, p = 0.002**). Vs the 8k run: NICE +0.42 (9/10 up, p = 0.006), clf +2.1. It keeps 76% (NICE)
+  and 78% (clf) of the within-subject gain over DCT, up from 70% / 65%. The gap to per-subject training is
+  partly a data-volume gap.
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 

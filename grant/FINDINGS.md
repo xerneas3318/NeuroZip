@@ -394,6 +394,23 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
   NZ-feat MSE 0.500, NICE 16.6, lin 15.1, clf 16.2, against DCT at the same rate 0.630 / 9.6 / – / 4.6. That is **MSE −0.130,
   NICE +7.0, clf +11.6, all 10/10 (p = 0.002)**. The within-subject codec reaches 0.491 / 19.3 / 21.1. The fidelity-trained
   cross-subject hybrid also beats DCT on every metric (NICE +3.4, MSE −0.167, 10/10).
+- **Few-shot adaptation to the new person** (`exp_hybrid_adapt.py`, `results/hybrid_adapt/`; 16k pool, keep-8 base;
+  600 fine-tuning steps on n of the held-out person's ~66k train epochs; 10 folds):
+
+  | codec | MSE | NICE | lin | clf |
+  |---|---|---|---|---|
+  | pooled, not adapted | 0.470 | 18.3 | 16.6 | 18.8 |
+  | + label-free MSE fine-tune, n = 4,000 | 0.441 | 15.7 | 13.9 | 10.3 |
+  | + feature-matching fine-tune, n = 1,000 | 0.480 | 18.6 | 17.0 | 19.2 |
+  | + feature-matching fine-tune, n = 4,000 | 0.476 | **19.3** | **17.8** | **21.2** |
+  | within-subject (all ~66k epochs) | 0.470 | 20.1 | 18.9 | 21.8 |
+
+  - With 4,000 epochs (~6% of one person's data) and a judge, adaptation gives NICE +1.0 and clf +2.3 (10/10, p = 0.002).
+    That closes ~55% of the NICE gap and ~80% of the clf gap to per-subject training. 1,000 epochs gives +0.3 NICE (8/10).
+  - **Label-free MSE adaptation is harmful:** NICE −2.6, clf −8.6 (0/10 improve), for MSE −0.029. Fine-tuning a
+    task-aware codec on fidelity alone erases what the task term learned. Adaptation must keep a task term.
+  - Caveat: the adaptation judge is the subject's full-data seed-0 judge. This is the "lab with a calibrated judge"
+    case. A judge trained only on the n adaptation epochs is untested.
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
@@ -512,7 +529,8 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: conditioned post-filter + RQ residual on all 10 subjects; MEG with a finer base.
 - Done: extreme-rate hybrid (keep 4/8 bases), seeds, MEG transfer, 10-fold cross-subject hybrid.
 - Done: cross-subject with 2× pooled data; cross-subject at 325×.
-- Running: few-shot adaptation of the pooled codec to the held-out person (1k / 4k epochs, label-free vs judge).
+- Done: few-shot adaptation (label-free hurts; 4k epochs + judge closes most of the gap).
+- Running: longer adaptation (3,000 steps; n = 4k / 16k).
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

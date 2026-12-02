@@ -20,8 +20,11 @@ from exp_hybrid import load_judges
 from exp_hybrid2 import CondRQHybrid
 import exp_hybrid_xsub as X
 
-NS = [1000, 4000]
-STEPS = 600
+import os
+NS = [int(v) for v in os.environ.get("NZ_AD_NS", "1000,4000").split(",")]
+STEPS = int(os.environ.get("NZ_AD_STEPS", "600"))
+OUTDIR = "hybrid_adapt" + ("" if STEPS == 600 else f"_steps{STEPS}")
+ARMS = os.environ.get("NZ_AD_ARMS", "adapt_fid,adapt_feat").split(",")
 
 
 def finetune(m, d, idx, judge, seed, lr=3e-4, batch=128):
@@ -45,7 +48,7 @@ def finetune(m, d, idx, judge, seed, lr=3e-4, batch=128):
 
 
 def main(held):
-    out = L.RESULTS / "hybrid_adapt" / f"{held}.json"
+    out = L.RESULTS / OUTDIR / f"{held}.json"
     if out.exists() and "secs" in L.json.loads(out.read_text()):
         return
     t0 = time.time()
@@ -95,6 +98,8 @@ def main(held):
         gi = torch.Generator().manual_seed(1000 + n)
         sub = torch.randperm(n_all, generator=gi)[:n]
         for arm, judge in (("adapt_fid", None), ("adapt_feat", J["attn"])):
+            if arm not in ARMS:
+                continue
             m = mk().to(L.DEV); m.load_state_dict(pst)
             m = finetune(m, d, sub, judge, seed=n)
             r = score(m)

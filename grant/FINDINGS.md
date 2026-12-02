@@ -288,7 +288,8 @@ Matched-rate deltas per subject (hybrid minus the curve at the hybrid's own bpp)
   Against the entropy-coded scalar residual, NZ is +0.27 NICE (9/10, p = 0.01) at slightly lower rate. NZ-feat
   is equal on NICE (p = 0.92), +1.0 lin (10/10) and +0.5 clf, at 0.138 vs 0.172 bpp. A fully fixed-length
   enhancement layer is not a compromise.
-- **Rate curve of the best configuration** (post-filter + RQ, 1–4 stages of 256 codewords; DCT16 base;
+- **Rate curve of the best configuration** (figure: `figures/hybrid_rd.png`, script `fig_hybrid_rd.py`;
+  post-filter + RQ, 1–4 stages of 256 codewords; DCT16 base;
   10 subjects; vs the per-subject DCT envelope at the same bpp):
 
   | stages | bpp | ratio | MSE fid / NZ-feat | NICE fid / NZ-feat | clf fid / NZ-feat | NZ-feat vs DCT: ΔMSE / ΔNICE / Δclf |

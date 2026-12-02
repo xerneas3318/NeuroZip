@@ -68,7 +68,8 @@ Figures: `grant/figures/`.
    10th (no data or judge from the held-out person; 10 folds, ~240×), it beats DCT at the same rate on
    NICE +5.1, linear +5.0, classifier +9.8 (all 10/10, p = 0.002) and MSE −0.049 (9/10). That keeps ~70% of
    the within-subject gain. Doubling the pooled data (16k epochs per subject) raises that to ~77% and makes
-   every metric 10/10, including MSE. More pooled data keeps helping. Pooled training is a realistic deployment
+   every metric 10/10, including MSE. More pooled data keeps helping. At 325× (keep-4 base) the cross-subject
+   codec beats DCT by NICE +7.0, clf +11.6, MSE −0.130, all 10/10. Pooled training is a realistic deployment
    path: one codec per montage, not per person.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
@@ -389,6 +390,10 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
   MSE −0.058 (**all 10/10, p = 0.002**). Vs the 8k run: NICE +0.42 (9/10 up, p = 0.006), clf +2.1. It keeps 76% (NICE)
   and 78% (clf) of the within-subject gain over DCT, up from 70% / 65%. The gap to per-subject training is
   partly a data-volume gap.
+- **Cross-subject at 325×** (DCT keep 4 base + post-filter + RQ 256×2, 8k pool, `results/hybrid_xsub_keep4/`, 0.049 bpp):
+  NZ-feat MSE 0.500, NICE 16.6, lin 15.1, clf 16.2, against DCT at the same rate 0.630 / 9.6 / – / 4.6. That is **MSE −0.130,
+  NICE +7.0, clf +11.6, all 10/10 (p = 0.002)**. The within-subject codec reaches 0.491 / 19.3 / 21.1. The fidelity-trained
+  cross-subject hybrid also beats DCT on every metric (NICE +3.4, MSE −0.167, 10/10).
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
@@ -506,7 +511,8 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
   hybrid on MEG, CLIP-free judge / Noise2Noise / random-judge controls (negative).
 - Done: conditioned post-filter + RQ residual on all 10 subjects; MEG with a finer base.
 - Done: extreme-rate hybrid (keep 4/8 bases), seeds, MEG transfer, 10-fold cross-subject hybrid.
-- Running: cross-subject with 2× training data per subject; cross-subject at 325× (keep-4 base).
+- Done: cross-subject with 2× pooled data; cross-subject at 325×.
+- Running: few-shot adaptation of the pooled codec to the held-out person (1k / 4k epochs, label-free vs judge).
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

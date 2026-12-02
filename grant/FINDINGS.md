@@ -64,6 +64,10 @@ Figures: `grant/figures/`.
    lowest point (0.041 bpp) reaches NICE 7.7 / clf 3.4. The 235× result replicates with a second codec seed
    (per-subject ΔNICE −0.3 to +0.3). **It transfers to MEG:** keep-8 base + 2 RQ stages at 318×: MSE −0.169,
    NICE +8.3, linear +4.5 vs DCT (4/4 subjects).
+10. **The hybrid works on people it was never trained on.** Trained on 9 subjects and applied to the
+   10th (no data or judge from the held-out person; 10 folds, ~240×), it beats DCT at the same rate on
+   NICE +5.1, linear +5.0, classifier +9.8 (all 10/10, p = 0.002) and MSE −0.049 (9/10). That keeps ~70% of
+   the within-subject gain. Pooled training is a realistic deployment path: one codec per montage, not per person.
 
 ## What changed in the protocol (vs the hackathon / rian-2)
 
@@ -361,6 +365,24 @@ params); h16 RQ: 0.33 / 0.19 ms (+128 KB fp32 codebooks). The DCT layer is ~5% o
 Post-training int8 reproduces 92–96% of integer codes exactly; bit-exact deployment needs
 quantization-aware training (next step).
 
+## WS1 cross-subject: the hybrid codec on unseen subjects (`exp_hybrid_xsub.py`, `results/hybrid_xsub/`, 10 folds)
+
+Extreme-rate hybrid (DCT keep 8 base + post-filter + RQ 256×2). Trained on 8,000 random epochs from each of the other
+9 subjects. Feature matching goes through each *training* subject's own judge, and nothing from the held-out subject
+is used except its channel z-scoring. Scored on the held-out subject's test set with its own evaluators.
+
+| codec (all at ~0.067 bpp, ~240×) | MSE | NICE | lin | clf |
+|---|---|---|---|---|
+| DCT at the same rate | 0.527 | 12.8 | 11.0 | 6.4 |
+| hybrid fid, cross-subject | 0.445 | 14.8 | 12.9 | 7.3 |
+| **hybrid NZ-feat, cross-subject** | **0.478** | **17.9** | **16.0** | **16.2** |
+| hybrid NZ-feat, within-subject (reference) | 0.470 | 20.1 | 18.9 | 21.8 |
+
+- Cross-subject NZ-feat vs DCT: NICE +5.1, lin +5.0, clf +9.8 (**10/10 each, p = 0.002**), MSE −0.049 (9/10, p = 0.006).
+- Cross-subject NZ-feat vs cross-subject fid: NICE +1.2 to +4.4, 10/10 (p = 0.002). The task term transfers.
+- Against within-subject training: −2.2 NICE, −5.5 clf. It keeps ~70% of the within-subject NICE gain over DCT. The
+  fidelity-trained hybrid transfers essentially losslessly (−0.2 NICE).
+
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
 **Judge.** A shared judge body with a per-subject 63×63 input layer, trained on 9 subjects. Zero-shot on
@@ -476,8 +498,9 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: hybrid seed replication (10 subjects), hybrid v2 variants (conditioned post-filter, RQ, h16),
   hybrid on MEG, CLIP-free judge / Noise2Noise / random-judge controls (negative).
 - Done: conditioned post-filter + RQ residual on all 10 subjects; MEG with a finer base.
-- Next: quantization-aware int8 for the hybrid's residual codec; hybrid with the post-filter on MEG;
-  a per-subject choice of base layer.
+- Done: extreme-rate hybrid (keep 4/8 bases), seeds, MEG transfer, 10-fold cross-subject hybrid.
+- Running: cross-subject with 2× training data per subject; cross-subject at 325× (keep-4 base).
+- Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices
   (worth ≤ 8%).

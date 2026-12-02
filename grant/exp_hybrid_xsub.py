@@ -20,8 +20,12 @@ from exp_hybrid import load_judges
 from exp_hybrid2 import CondRQHybrid
 from exp_pooled import pooled_data
 
+import os
 SUBS = [f"sub-{i:02d}" for i in range(1, 11)]
 C, T = 63, 250
+PER = int(os.environ.get("NZ_XS_PER", "8000"))      # train epochs per training subject
+KEEP = int(os.environ.get("NZ_XS_KEEP", "8"))       # DCT base keep
+DIR = "hybrid_xsub" + ("" if PER == 8000 else f"_per{PER}") + ("" if KEEP == 8 else f"_keep{KEEP}")
 
 
 def train(m, P, judges, epochs, seed, lr, feat):
@@ -54,15 +58,15 @@ def train(m, P, judges, epochs, seed, lr, feat):
 
 
 def main(held):
-    out = L.RESULTS / "hybrid_xsub" / f"{held}.json"
+    out = L.RESULTS / DIR / f"{held}.json"
     if out.exists() and "secs" in L.json.loads(out.read_text()):
         return
     t0 = time.time()
     tr_subs = [s for s in SUBS if s != held]
-    P = pooled_data(tr_subs, 8000, seed=0)
+    P = pooled_data(tr_subs, PER, seed=0)
     judges = [load_judges(s, C, T)[0]["attn"] for s in tr_subs]
-    std = L.DCTCodec.fit_std(P["x_train"], T, 8)
-    dct = L.DCTCodec(T, 8, 2.0, std)
+    std = L.DCTCodec.fit_std(P["x_train"], T, KEEP)
+    dct = L.DCTCodec(T, KEEP, 2.0, std)
 
     d = L.load_dataset(held)
     J, _ = load_judges(held, C, T)
@@ -90,7 +94,7 @@ def main(held):
     L.seed_all(0)
     warm = train(mk(), P, judges, 5, 0, 2e-3, feat=False)
     st = {k: v.clone() for k, v in warm.state_dict().items()}
-    res = {"heldout": held, "train_subjects": tr_subs, "per_subject": 8000}
+    res = {"heldout": held, "train_subjects": tr_subs, "per_subject": PER, "keep": KEEP}
     for obj, feat in (("fid", False), ("nz_feat", True)):
         m = mk().to(L.DEV); m.load_state_dict(st)
         m = train(m, P, judges, 5, 1, 1e-3, feat)

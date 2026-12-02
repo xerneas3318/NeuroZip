@@ -568,7 +568,8 @@ barely decodes words even uncompressed, so it cannot separate codecs here.
 
 NeuroZip at 0.26 bpp is within 0.02 of uncompressed staging and beats a fidelity codec spending 2.7× the bits. DCT's
 low-pass cut removes spindles and alpha, which define the stages, so its staging collapses (≤ 0.63 at any rate tested).
-The hybrid works (keep-94 base + RQ 2: NZ 0.734 vs fid 0.644 at 0.694 bpp) but is not rate-efficient for 30 s windows:
+The hybrid works (keep-94 base + RQ 2: NZ 0.734 vs fid 0.644 at 0.694 bpp; keep-188: 0.734 vs 0.638 at 0.724 bpp) but is
+not rate-efficient for 30 s windows:
 fixed 8-bit codes per latent step cost ~0.69 bpp. The plain NZ codec is the better operating point here.
 
 **Gesture EMG on a new day (GRABMyo): large gain, a boundary for the hybrid.** Balanced accuracy (cnn2 / lin):
@@ -595,7 +596,7 @@ accuracy. Two caveats:
 coefficients with the highest train variance (not just the lowest frequencies), with the same quantization and
 entropy-coded rate. It answers the objection that low-pass DCT is unfair for broadband signals. It changes nothing.
 At the NZ codec's own rate, energy-ordered DCT reaches ECG AUROC 0.660 (NZ 0.900), EMG 0.303 (NZ 0.740; low-pass 0.337) and
-ECoG hybrid − energy DCT +0.029 (9/9, p = 0.004; low-pass: +0.031). Neither classical codec reaches NZ's ECG or EMG accuracy
+ECoG hybrid − energy DCT +0.029 (9/9, p = 0.004; low-pass: +0.031), sleep staging 0.635 at NZ's rate (NZ 0.729; energy DCT's best anywhere in its grid is 0.663, at 0.444 bpp). Neither classical codec reaches NZ's ECG or EMG accuracy
 anywhere in its grid (up to ~0.5 bpp). On ECoG, energy DCT needs 4–9× the hybrid's bits on the 5 patients where it gets
 there at all. (Evaluators were retrained for this pass with the same seeds.)
 

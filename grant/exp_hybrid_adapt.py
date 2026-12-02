@@ -4,6 +4,8 @@ Per fold: train the extreme-rate hybrid (DCT keep 8 + post-filter + RQ 256x2, NZ
 (cached pool, NZ_XS_PER epochs each, as exp_hybrid_xsub), then fine-tune it on n random train epochs of the
 held-out subject, n in {1000, 4000} (of ~66k), for a fixed 600 steps:
   adapt_fid : MSE only (needs no labels or judge: unlabelled recordings from the new person)
+  adapt_pooljudge: MSE + feature matching through the ensemble of the 9 training subjects' judges, applied to the
+              new person's unlabelled epochs: fully label-free adaptation.
   adapt_feat: MSE + feature matching through the held-out subject's own judge. NOTE: that judge is the
               seed-0 exp_rd judge, trained on the subject's FULL labelled train split, so this arm is an upper
               bound for "a lab that has a calibrated judge", not a strict few-shot judge.
@@ -38,9 +40,13 @@ def finetune(m, d, idx, judge, seed, lr=3e-4, batch=128):
         xh, commit = m(x)
         loss = F.mse_loss(xh, x) + 0.25 * commit
         if judge is not None:
-            with torch.no_grad():
-                tgt = judge(x)
-            loss = loss + 3.0 * (1 - F.cosine_similarity(judge(xh), tgt, dim=-1)).mean()
+            js = judge if isinstance(judge, (list, tuple)) else [judge]
+            tl = 0.0
+            for j in js:
+                with torch.no_grad():
+                    tgt = j(x)
+                tl = tl + (1 - F.cosine_similarity(j(xh), tgt, dim=-1)).mean()
+            loss = loss + 3.0 * tl / len(js)
         opt.zero_grad(set_to_none=True); loss.backward()
         torch.nn.utils.clip_grad_norm_(m.parameters(), 5.0)
         opt.step()
@@ -107,6 +113,8 @@ def main(held):
             res[f"fewjudge_{n}_raw_single"] = L.retrieval(L.embed(fj, xv["single"]), d["views"]["single"][1], d)
             L.log(f"adapt {held} few-shot judge n={n}: raw single img@5 {res[f'fewjudge_{n}_raw_single']['img_top5']:.3f}")
             arms.append(("adapt_fewjudge", fj))
+        # label-free: feature matching through the 9 OTHER subjects' judges (no labels from the new person)
+        arms.append(("adapt_pooljudge", [j for k, j in enumerate(judges) if X.SUBS[k] != held]))
         for arm, judge in arms:
             if arm not in ARMS:
                 continue

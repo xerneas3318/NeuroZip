@@ -413,8 +413,13 @@ is used except its channel z-scoring. Scored on the held-out subject's test set 
     MSE 0.470 / NICE 19.8 / clf 21.9. That is **indistinguishable from per-subject training** on clf (+0.15, p = 0.85) and
     0.27 below it on NICE. n = 4,000 at 3,000 steps gains NICE +1.0 (10/10) but clf only +0.9 (6/10), no better than
     600 steps (it overfits the small set).
-  - Caveat: the adaptation judge is the subject's full-data seed-0 judge. This is the "lab with a calibrated judge"
-    case. The strict version, a judge trained only on the n adaptation epochs, is running (`NZ_AD_TAG=_fewjudge`).
+  - Caveat: the adaptation judge above is the subject's full-data seed-0 judge (the "lab with a calibrated judge" case).
+  - **Strict few-shot (judge trained only on the same n labelled epochs; `results/hybrid_adapt_steps3000_fewjudge/`):
+    adaptation hurts.** A 4k-epoch judge is at chance (single-trial img@5 2.8% vs 2.5% chance). Adapting through it costs
+    NICE −3.5 and clf −9.1 (0/10 improve). A 16k-epoch judge is still weak (7.6%), and adapting through it is neutral on
+    NICE (−0.1) and harmful on clf (−1.6, p = 0.01) and MSE (+0.03, 10/10). Practical rule: **use the pooled codec as-is**
+    unless a well-trained judge for the person exists. A judge needs far more labelled data than the codec does
+    (cf. the data-scale and fMRI results).
 
 ## WS1 cross-subject (leave-one-subject-out, 4 held-out subjects)
 
@@ -535,7 +540,8 @@ residual adds +2.3 to +3.5 NICE over the fidelity-trained one. The MEG held-out 
 - Done: cross-subject with 2× pooled data; cross-subject at 325×.
 - Done: few-shot adaptation (label-free hurts; 4k epochs + judge closes most of the gap).
 - Done: longer adaptation (16k epochs ≈ per-subject quality).
-- Running: strict few-shot adaptation (judge trained only on the n adaptation epochs).
+- Done: strict few-shot adaptation (negative: a weak judge degrades the codec).
+- Running: label-free adaptation through the ensemble of the 9 training subjects' judges.
 - Next: quantization-aware int8 for the residual codec; few-shot adaptation of the pooled codec to a new subject.
 - **NSD needs the data-access agreement signed by you/Rian** (not done on your behalf).
 - iEEG stretch, UCSF lab outreach (WS5), quantization-aware int8, entropy-coded RVQ indices

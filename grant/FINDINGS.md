@@ -529,6 +529,8 @@ patient, subject or story section. Single seed per dataset.
 |---|---|---|---|---|
 | PTB-XL 1.0.3 | 12-lead ECG, 10 s @ 100 Hz | 19,230 / 2,158 (patient-disjoint fold 10) | 5 diagnostic superclasses, macro AUROC | 0.908 / 0.847 |
 | Podcast ECoG (OpenNeuro ds005574) | high-gamma, 72–235 electrodes, 2 s word windows @ 64 Hz | ~4,100 / ~1,030 per patient (last 20% of story) | word → GPT-2-XL layer-24 embedding (PCA-50), percentile rank (chance 0.5) | 0.576 / 0.53 (9-patient mean) |
+| Sleep-EDF Expanded (cassette) | Fpz-Cz + Pz-Oz EEG + EOG, 30 s @ 100 Hz | 153,080 / 42,389 (119 / 34 recordings, subject-disjoint) | 5-stage sleep scoring, balanced accuracy (chance 0.2) | 0.747 / 0.706 |
+| GRABMyo 1.1.0 | 28-ch forearm + wrist EMG, 0.5 s @ 1024 Hz | 71,638 / 35,819 (days 1–2 → day 3) | 17 gestures on a new day, balanced accuracy (chance 0.06) | 0.908 / 0.804 |
 
 **ECG (PTB-XL): learned compression wins, the task term barely matters.** A fidelity-only learned codec keeps
 AUROC 0.888 at 0.118 bpp (135×). DCT needs 0.43 bpp to reach 0.743. NeuroZip feature matching gives 0.900
@@ -552,6 +554,46 @@ at the same rate +0.031 (9/9, p = 0.004). The label-free feature-matching term b
 (0.546 vs 0.531). As on EEG, the training judge scores above uncompressed (judge gaming), so only cnn2 counts. Two
 patients with almost no word signal (sub-02, sub-05: raw ≤ 0.53) contribute little either way. The linear evaluator
 barely decodes words even uncompressed, so it cannot separate codecs here.
+
+**Sleep staging (Sleep-EDF): large gain, label-free works.** Balanced accuracy (cnn2 / lin):
+
+| codec | bpp | ratio | MSE | cnn2 | lin |
+|---|---|---|---|---|---|
+| uncompressed | 16 | 1× | 0 | 0.747 | 0.706 |
+| DCT, best grid point ≤ 0.5 bpp | 0.477 | 34× | 0.129 | 0.630 | 0.408 |
+| fidelity λ 0.5 | 0.194 | 83× | 0.152 | 0.577 | 0.411 |
+| fidelity λ 0.05 | 0.692 | 23× | 0.088 | 0.674 | 0.558 |
+| NZ task loss λ 0.5 (needs stage labels) | 0.278 | 58× | 0.152 | 0.728 | 0.695 |
+| **NZ feature matching λ 0.5 (label-free)** | **0.259** | **62×** | 0.168 | **0.729** | 0.641 |
+
+NeuroZip at 0.26 bpp is within 0.02 of uncompressed staging and beats a fidelity codec spending 2.7× the bits. DCT's
+low-pass cut removes spindles and alpha, which define the stages, so its staging collapses (≤ 0.63 at any rate tested).
+The hybrid works (keep-94 base + RQ 2: NZ 0.734 vs fid 0.644 at 0.694 bpp) but is not rate-efficient for 30 s windows:
+fixed 8-bit codes per latent step cost ~0.69 bpp. The plain NZ codec is the better operating point here.
+
+**Gesture EMG on a new day (GRABMyo): large gain, a boundary for the hybrid.** Balanced accuracy (cnn2 / lin):
+
+| codec | bpp | ratio | MSE | judge | cnn2 | lin |
+|---|---|---|---|---|---|---|
+| uncompressed | 16 | 1× | 0 | 0.917 | 0.908 | 0.804 |
+| fidelity λ 0.5 | 0.135 | 119× | 0.167 | 0.573 | 0.552 | 0.458 |
+| fidelity λ 0.05 | 0.320 | 50× | 0.114 | 0.691 | 0.662 | 0.547 |
+| **NZ feature matching λ 0.5** | **0.160** | **100×** | 0.189 | 0.884 | **0.740** | **0.617** |
+| NZ feature matching λ 0.05 | 0.345 | 46× | 0.143 | 0.894 | 0.795 | 0.635 |
+| hybrid keep-16 + RQ 2, NZ residual | 0.100 | 161× | 0.341 | 0.862 | 0.554 | 0.465 |
+
+NZ at 0.160 bpp beats the fidelity codec at 2× the bits (0.740 vs 0.662). At 0.345 bpp it keeps 88% of uncompressed
+accuracy. Two caveats:
+- **The DCT baseline is unfair for EMG.** It keeps the lowest coefficients (≤ 128 Hz here), but EMG power is at
+  20–450 Hz, so DCT scores 0.06–0.45. A band-pass or energy-ordered transform codec is the right classical baseline (next).
+- **The DCT-base hybrid fails on EMG, with judge gaming.** Its low-pass base discards the signal, and the NZ residual then
+  satisfies the judge (0.86) far more than the independent CNN (0.55). The hybrid suits signals whose task information
+  is low-frequency (EEG, MEG, ECoG high-gamma envelope). The plain NZ codec is the choice for broadband signals.
+
+**Across modalities.** The task term matters in proportion to how small a part of the recording the task information is.
+It is large for EEG/MEG single trials, ECoG word identity, sleep stage and gesture. It is negligible for ECG diagnosis,
+where a fidelity codec already keeps it. Label-free feature matching matched or beat the labelled task loss on 4/4 new
+datasets (ECoG 0.546 vs 0.531, sleep 0.729 vs 0.728, EMG 0.740 vs 0.736, ECG 0.900 vs 0.895).
 
 ## Negative results / things that did not work
 

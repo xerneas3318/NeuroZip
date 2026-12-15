@@ -1,0 +1,288 @@
+{
+ "subject": "sub-01",
+ "checkpoints": "/home/rianbutala/.neurozip/checkpoints",
+ "judge_params": 6070064,
+ "judge_bytes_fp16": 12140128,
+ "codecs": {
+  "fidelity_v4_low": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.07623,
+    "bpp_range_coded": 0.07607,
+    "coder_overhead_pct": 0.0019,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 210.3
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.10974,
+    "bpp_range_coded": 0.10974,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 145.8
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.11039,
+    "mean_bytes_per_file": 217.3,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.22996,
+    "100000": 0.12176,
+    "1000000": 0.11094,
+    "10000000": 0.10986
+   },
+   "secs": 77.7
+  },
+  "neurozip_v4_low": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.11106,
+    "bpp_range_coded": 0.11106,
+    "coder_overhead_pct": 0.0024,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 144.1
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.13901,
+    "bpp_range_coded": 0.13902,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 115.1
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.13948,
+    "mean_bytes_per_file": 274.6,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.25924,
+    "100000": 0.15104,
+    "1000000": 0.14022,
+    "10000000": 0.13914
+   },
+   "secs": 80.1
+  },
+  "fidelity_v4_med": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.15442,
+    "bpp_range_coded": 0.15438,
+    "coder_overhead_pct": 0.0003,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 103.6
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.17293,
+    "bpp_range_coded": 0.17294,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 92.5
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.17326,
+    "mean_bytes_per_file": 341.1,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.29316,
+    "100000": 0.18496,
+    "1000000": 0.17414,
+    "10000000": 0.17306
+   },
+   "secs": 87.2
+  },
+  "neurozip_v4_med": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.18997,
+    "bpp_range_coded": 0.18993,
+    "coder_overhead_pct": 0.0013,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 84.2
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.19656,
+    "bpp_range_coded": 0.19657,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 81.4
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.19674,
+    "mean_bytes_per_file": 387.3,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.31679,
+    "100000": 0.20859,
+    "1000000": 0.19777,
+    "10000000": 0.19669
+   },
+   "secs": 83.6
+  },
+  "fidelity_v4_high": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.20918,
+    "bpp_range_coded": 0.20919,
+    "coder_overhead_pct": 0.0013,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 76.5
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.21162,
+    "bpp_range_coded": 0.21164,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 75.6
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.21161,
+    "mean_bytes_per_file": 416.6,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.33186,
+    "100000": 0.22366,
+    "1000000": 0.21284,
+    "10000000": 0.21176
+   },
+   "secs": 68.5
+  },
+  "neurozip_v4_high": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.22164,
+    "bpp_range_coded": 0.22165,
+    "coder_overhead_pct": 0.0011,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 72.2
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.22429,
+    "bpp_range_coded": 0.2243,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 71.3
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.22413,
+    "mean_bytes_per_file": 441.3,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.34452,
+    "100000": 0.23632,
+    "1000000": 0.2255,
+    "10000000": 0.22442
+   },
+   "secs": 70.6
+  },
+  "fidelity_v4_xhigh": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.24809,
+    "bpp_range_coded": 0.2481,
+    "coder_overhead_pct": 0.001,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 64.5
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.23283,
+    "bpp_range_coded": 0.23286,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 68.7
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.23263,
+    "mean_bytes_per_file": 458.0,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.35308,
+    "100000": 0.24488,
+    "1000000": 0.23406,
+    "10000000": 0.23298
+   },
+   "secs": 73.1
+  },
+  "neurozip_v4_xhigh": {
+   "decoder_params": 591711,
+   "decoder_bytes_fp32": 2366844,
+   "decoder_bytes_fp16": 1183422,
+   "encoder_params": 573856,
+   "avg80": {
+    "n_epochs": 200,
+    "bpp_modeled": 0.25007,
+    "bpp_range_coded": 0.25009,
+    "coder_overhead_pct": 0.0003,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 64.0
+   },
+   "single": {
+    "n_epochs": 16000,
+    "bpp_modeled": 0.23768,
+    "bpp_range_coded": 0.2377,
+    "coder_overhead_pct": 0.0,
+    "roundtrip_ok": true,
+    "ratio_vs_fp16": 67.3
+   },
+   "single_per_file": {
+    "n_files": 500,
+    "bpp_range_coded": 0.2375,
+    "mean_bytes_per_file": 467.6,
+    "roundtrip_ok": true
+   },
+   "total_bpp_with_decoder_fp32": {
+    "10000": 0.35792,
+    "100000": 0.24972,
+    "1000000": 0.2389,
+    "10000000": 0.23782
+   },
+   "secs": 74.8
+  }
+ }
+}

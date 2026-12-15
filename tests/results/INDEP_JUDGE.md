@@ -47,3 +47,19 @@
 | C: ridge, linear (independent) | single | 16.2 ± 2.9 | low | 0.139 | 10.7 ± 2.6 | 14.0 ± 2.4 | 3.3 ± 0.9 | [+2.8, +3.8] | 1.31× | 10/10 | 0.00195 |
 | C: ridge, linear (independent) | single | 16.2 ± 2.9 | med | 0.221 | 10.7 ± 2.4 | 13.9 ± 2.5 | 3.2 ± 0.7 | [+2.8, +3.7] | 1.30× | 10/10 | 0.00195 |
 | C: ridge, linear (independent) | single | 16.2 ± 2.9 | high | 0.251 | 10.6 ± 2.4 | 14.0 ± 2.4 | 3.4 ± 0.7 | [+3.0, +3.8] | 1.32× | 10/10 | 0.00195 |
+
+## Across seeds: single-trial image top-5 (3 seeds, 10 subjects)
+
+Per subject, Δ (NeuroZip − fidelity @ NZ bpp) averaged over seeds, then paired across subjects.
+
+| judge | tier | Δ per seed (mean over subjects) | Δ seed-averaged | 95% CI | NZ wins | p |
+|---|---|---|---|---|---|---|
+| A: attn (codec's own judge — circular) | low | +7.2, +8.4, +6.9 | +7.5 | [+6.6, +8.3] | 10/10 | 0.00195 |
+| A: attn (codec's own judge — circular) | med | +7.2, +8.7, +7.0 | +7.6 | [+6.8, +8.5] | 10/10 | 0.00195 |
+| A: attn (codec's own judge — circular) | high | +7.4, +8.5, +7.1 | +7.6 | [+6.9, +8.4] | 10/10 | 0.00195 |
+| B: conv, different arch+seed (independent) | low | +4.1, +4.8, +4.7 | +4.5 | [+3.9, +5.1] | 10/10 | 0.00195 |
+| B: conv, different arch+seed (independent) | med | +4.1, +4.8, +4.7 | +4.5 | [+3.8, +5.3] | 10/10 | 0.00195 |
+| B: conv, different arch+seed (independent) | high | +4.1, +4.6, +4.7 | +4.5 | [+3.8, +5.1] | 10/10 | 0.00195 |
+| C: ridge, linear (independent) | low | +3.3, +3.7, +3.2 | +3.4 | [+3.0, +3.8] | 10/10 | 0.00195 |
+| C: ridge, linear (independent) | med | +3.2, +3.9, +3.3 | +3.5 | [+3.1, +3.9] | 10/10 | 0.00195 |
+| C: ridge, linear (independent) | high | +3.4, +3.7, +3.4 | +3.5 | [+3.0, +4.0] | 10/10 | 0.00195 |

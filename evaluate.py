@@ -9,6 +9,13 @@ Key comparisons:
   * At MATCHED bpp where possible (we report each model's actual bpp)
   * Retained retrieval accuracy via the projector P (the trained judge) AND
     via the held-out concept classifier (the circularity defense)
+
+The held-out classifier (train.py `classifier`) trains on 60 of the 80 test
+repetitions per concept (np.random.default_rng(0).permutation(80)[:60]). It is
+scored here ONLY on the other 20: their 20-rep average (`holdout_top1`) and
+each of those single trials (`holdout_top1_single`). Before 2026-12-15 it was
+scored on the 80-rep average, which includes its 60 training reps, so raw EEG
+read 100% and the old numbers in scores.json are inflated.
 """
 
 from __future__ import annotations
@@ -75,6 +82,36 @@ def reconstruct_test(model: EEGCodec, test_ds: ThingsEEG, batch: int = 200):
     return eeg_hat, eeg_avg, texts, imgs, float(np.mean(mses)), bps, model.bpp_floor(bps)
 
 
+HOLDOUT_TRAIN_REPS = 60   # must match train.py train_holdout_classifier
+
+
+def holdout_unseen_reps(n_reps: int) -> np.ndarray:
+    """The test reps the held-out classifier never trained on (train.py split)."""
+    return np.random.default_rng(0).permutation(n_reps)[HOLDOUT_TRAIN_REPS:]
+
+
+@torch.no_grad()
+def holdout_scores(model: EEGCodec | None, test_ds: ThingsEEG,
+                   holdout: HoldoutClassifier, batch: int = 500) -> tuple[float, float]:
+    """Top-1 of the held-out classifier on the 20 unseen reps: (20-rep average,
+    single trials). model=None scores raw EEG."""
+    va = holdout_unseen_reps(test_ds.n_reps)
+    eeg = test_ds.eeg.reshape(test_ds.n_concepts, test_ds.n_reps, N_CHANNELS, N_TIMES)[:, va]
+    views = {"avg": (eeg.mean(axis=1), np.arange(test_ds.n_concepts)),
+             "single": (eeg.reshape(-1, N_CHANNELS, N_TIMES),
+                        np.repeat(np.arange(test_ds.n_concepts), len(va)))}
+    out = {}
+    for k, (x, y) in views.items():
+        hit = 0
+        for i in range(0, len(x), batch):
+            xb = torch.from_numpy(np.ascontiguousarray(x[i:i + batch])).float().to(DEVICE)
+            if model is not None:
+                xb, _ = model.compress_then_reconstruct(xb)
+            hit += (holdout(xb).argmax(-1).cpu().numpy() == y[i:i + batch]).sum()
+        out[k] = float(hit / len(x))
+    return out["avg"], out["single"]
+
+
 @torch.no_grad()
 def score_model(model: EEGCodec, test_ds: ThingsEEG, judge: EEGProjector,
                 holdout: HoldoutClassifier | None) -> dict:
@@ -89,13 +126,10 @@ def score_model(model: EEGCodec, test_ds: ThingsEEG, judge: EEGProjector,
     img_metrics = retrieval_topk(embs, gallery_img, gold)
     text_metrics = retrieval_topk(embs, gallery_text, gold)
 
-    # ---- held-out classifier retained accuracy ----
-    holdout_acc = None
+    # ---- held-out classifier retained accuracy (unseen reps only) ----
+    holdout_acc = holdout_acc_single = None
     if holdout is not None:
-        logits = holdout(eeg_hat.to(DEVICE))
-        preds = logits.argmax(dim=-1)
-        # The labels of trial-averaged epochs are 0..n_concepts-1 by construction.
-        holdout_acc = (preds == gold).float().mean().item()
+        holdout_acc, holdout_acc_single = holdout_scores(model, test_ds, holdout)
 
     # ---- raw recon for the same trial-averaged inputs as a sanity column ----
     raw_metrics = None
@@ -111,6 +145,7 @@ def score_model(model: EEGCodec, test_ds: ThingsEEG, judge: EEGProjector,
         "retrieval_text": text_metrics,
         "retrieval_raw_image": raw_metrics,
         "holdout_top1": holdout_acc,
+        "holdout_top1_single": holdout_acc_single,
         # detailed per-concept top-k for the demo
         "_eeg_hat": eeg_hat,
         "_embs": embs.cpu(),
@@ -244,7 +279,8 @@ def main():
         print(f"  raw EEG (uncompressed) img top1={s['retrieval_raw_image']['top1']*100:.2f}  "
               f"top5={s['retrieval_raw_image']['top5']*100:.2f}")
         if s.get("holdout_top1") is not None:
-            print(f"  HELD-OUT classifier top1: {s['holdout_top1']*100:.2f}  "
+            print(f"  HELD-OUT classifier top1 (20 unseen reps): avg {s['holdout_top1']*100:.2f}  "
+                  f"single-trial {s['holdout_top1_single']*100:.2f}  "
                   "(independent judge; not in training loss)")
         rows.append({"name": name, "bpp": s["bpp"],
                      "retrieval_image_top1": s["retrieval_image"]["top1"],

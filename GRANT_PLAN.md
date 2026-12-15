@@ -139,3 +139,12 @@ Full table: [tests/results/EMBED_BASELINE.md](tests/results/EMBED_BASELINE.md). 
 **Confidence intervals.** `tests/summarize_indep.py` now adds a bootstrap 95% CI of the mean NeuroZip − fidelity gain over subjects. Single-trial top-5, low tier: conv judge +4.1 pts [+3.4, +4.8], ridge judge +3.3 pts [+2.8, +3.8].
 
 **Compute.** The local GPU is shared and was fully used by another project, so multi-judge training (`tests/exp_multi_judge.py`), outside-judge seeds 1–2 and the space/time test run on a QBI RunPod pod (1× RTX PRO 6000, 96 GB; 31 GB RAM cap, so two jobs at a time).
+
+**Results from the pod runs (same day).**
+- *Multi-judge training* ([tests/results/MULTI_JUDGE.md](tests/results/MULTI_JUDGE.md), 10 subjects, seed 0, single-trial image top-5, gain over fidelity at the arm's own bitrate). Training through three judges (attn A, attn A2, conv B2) instead of one (A):
+  - held-out conv judge B: gain rises from +3.8–3.9 to +5.6–6.1 pts (multi − single = +1.8 to +2.2 pts [95% CI about +1.1 to +2.8], 10/10 subjects, p = 0.002, every tier);
+  - held-out ridge judge C (a model family not in the training set): only +0.3–0.4 pts more (6–7/10 subjects, p = 0.04–0.09);
+  - its own judge A: unchanged (+0.2 pts); bitrate barely moves (+0.001–0.003 bpp).
+  - Read: training through several judges moves the gain onto unseen judges *of a family it trained through*, but barely onto a new family. The next test is to put a linear judge in the training set and hold out a different family.
+- *Outside judges, 3 seeds* ([tests/results/INDEP_JUDGE.md](tests/results/INDEP_JUDGE.md)). Single-trial gain, seed-averaged: conv B +4.5 pts [+3.8, +5.3], ridge C +3.4–3.5 pts [+3.0, +4.0], 10/10 subjects every tier; per-seed means range +4.1 to +4.8 (B) and +3.2 to +3.9 (C). The result does not depend on the seed.
+- *Space and time* ([tests/results/SPATIAL.md](tests/results/SPATIAL.md), 10 subjects, low tier, single trials, reconstruction error only, so no judge involved). NeuroZip keeps the 13 occipito-temporal channels better than the rest in 10/10 subjects, significant (p < 0.05, 10,000 random channel sets) in 8. No subject shows a significant preference for the true N170 window (148–200 ms) or for the hackathon's mislabeled window (292–332 ms): 0/10 significant, direction 9/10 and 8/10. THINGS-EEG shows a new picture every 200 ms, so each window looks like its neighbours one picture-cycle away, and a single-window time claim may not be testable in this design. The spatial claim stands; the N170 claim should be dropped or reworded.

@@ -123,3 +123,19 @@ Full table: [tests/results/EMBED_BASELINE.md](tests/results/EMBED_BASELINE.md). 
 [github.com/Tufalabs/tufazip](https://github.com/Tufalabs/tufazip) (MIT; blog: https://tufalabs.ai/research/tufazip). A lossless neural compressor for the Large Text Compression Benchmark. enwik9 (1 GB of Wikipedia) compresses to 100,958,324 bytes, for a ranked total of 105,388,353 bytes including the decoder. An online Transformer, initialized from a quantized offline prior, predicts the next token and an arithmetic coder turns those predictions into bits. Decoding takes ~645,748 s on 2× B200. v2 released 2026-09-30.
 
 **Relevance.** It sits at the opposite end from NeuroZip (lossless and generic vs. lossy and task-aware), so it is not a competitor. Useful as a reference arithmetic coder for reporting range-coded bits, as evidence for online adaptation of the entropy model (a possible route to the cross-subject gap), and as a related-work citation for "compression = prediction" and its decode-time cost.
+
+### 2026-12-15 — Leak fix, real file sizes, a timing correction, GPU runs on RunPod
+
+**`evaluate.py` holdout leak fixed** (commit 2fee379). The held-out classifier is now scored only on the 20 test reps it never trained on: 20-rep average (`holdout_top1`) and single trials (`holdout_top1_single`). Shipped v4 low tier, sub-01: raw 96.0% / 8.5%, fidelity 46.5% / 4.6%, NeuroZip 84.0% / 9.2%. The old 88–100% numbers in `scores.json` are inflated. They are still quoted in README.md, results.md, README.research.md, ARCHITECTURE.md, presentation_prompt.md, pitch.md, pitch-extended.md and pitch.html; not yet edited.
+
+**Real file sizes** ([tests/results/REAL_BITS.md](tests/results/REAL_BITS.md), `tests/exp_real_bits.py`). Every shipped v4 codec's latents were range-coded, decoded and checked identical (all round trips ok).
+- Coded size matches the modeled size to within 0.01%, so earlier modeled rates stand.
+- The 144× headline is real for 80-rep averages (NeuroZip low 0.111 bpp). Single trials cost more bits: NeuroZip low is 0.139 bpp = 115× on single trials.
+- One file per trial adds ~1 byte per file (~275 B per NeuroZip-low trial).
+- Counting the decoder (2.37 MB fp32): it doubles the size of a 10,000-trial archive, adds ~9% at 100,000 trials, and under 1% from 1,000,000 trials. Search also needs the judge (12.1 MB at fp16).
+
+**Timing correction.** The data files store `times` = -200..996 ms (300 points), but `eeg` holds 250 samples. Decoding picture identity in sliding 100 ms windows (sub-01) gives above-chance accuracy from the first window, peaking around 110–200 ms. So the 250 samples are **0–996 ms after picture onset**, 4 ms each. The hackathon scripts (`scripts/phase1_bio_figures.py`) used `np.linspace(-200, 996, 250)`; their "N170 window, 150–200 ms" was really ~290–330 ms. `tests/exp_spatial.py` re-tests space and both time windows per subject on the corrected axis.
+
+**Confidence intervals.** `tests/summarize_indep.py` now adds a bootstrap 95% CI of the mean NeuroZip − fidelity gain over subjects. Single-trial top-5, low tier: conv judge +4.1 pts [+3.4, +4.8], ridge judge +3.3 pts [+2.8, +3.8].
+
+**Compute.** The local GPU is shared and was fully used by another project, so multi-judge training (`tests/exp_multi_judge.py`), outside-judge seeds 1–2 and the space/time test run on a QBI RunPod pod (1× RTX PRO 6000, 96 GB; 31 GB RAM cap, so two jobs at a time).

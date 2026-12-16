@@ -148,3 +148,23 @@ Full table: [tests/results/EMBED_BASELINE.md](tests/results/EMBED_BASELINE.md). 
   - Read: training through several judges moves the gain onto unseen judges *of a family it trained through*, but barely onto a new family. The next test is to put a linear judge in the training set and hold out a different family.
 - *Outside judges, 3 seeds* ([tests/results/INDEP_JUDGE.md](tests/results/INDEP_JUDGE.md)). Single-trial gain, seed-averaged: conv B +4.5 pts [+3.8, +5.3], ridge C +3.4–3.5 pts [+3.0, +4.0], 10/10 subjects every tier; per-seed means range +4.1 to +4.8 (B) and +3.2 to +3.9 (C). The result does not depend on the seed.
 - *Space and time* ([tests/results/SPATIAL.md](tests/results/SPATIAL.md), 10 subjects, low tier, single trials, reconstruction error only, so no judge involved). NeuroZip keeps the 13 occipito-temporal channels better than the rest in 10/10 subjects, significant (p < 0.05, 10,000 random channel sets) in 8. Time: no subject is individually significant for the true N170 window (148–200 ms) or the hackathon's mislabeled window (292–332 ms). Across subjects, though, the true N170 window is favored in 9/10 (sign test p = 0.021; mean ~1.5% lower relative MSE); the hackathon window in 8/10 (p = 0.11). Folding the epoch onto the 200 ms picture cycle, the same 148–200 ms phase after the *other* pictures is not favored (0/10), so the tilt is specific to the viewed picture's N170. On 80-rep averages there is no effect (4/10). Claim: visual-channel preference (strong); a small, consistent tilt toward the viewed picture's N170 (weak, group-level only). Retire the hackathon N170 number (wrong window).
+
+### 2026-12-16 — N170: measured as picture information, NeuroZip keeps it
+
+Full table: [tests/results/TIME_INFO.md](tests/results/TIME_INFO.md). Harness: `tests/exp_time_info.py`.
+
+**Why the waveform-error test understated it.** On single trials in the 148–200 ms window (sub-01), 94.7% of signal power is trial noise, 4.4% is picture-specific, and 0.8% is the response every picture shares. A real difference in picture information therefore appears as only a ~1.5% difference in waveform error.
+
+**Protocol.** 10 subjects, low tier, exp_subjects.py codec protocol. For each 52 ms window, a ridge decoder (EEG→CLIP, one value per channel) is fit on raw train EEG only. It never sees a codec or a test image. It then scores image top-5 on all 16,000 single test trials of raw, fidelity and NeuroZip EEG. Kept = (codec − chance) / (raw − chance).
+
+**Result (single trials).**
+
+| window | fidelity kept | NeuroZip kept | NeuroZip wins |
+|---|---|---|---|
+| 104–156 ms (N170) | 74% | 98% | 10/10 (p = 0.002) |
+| 156–208 ms (N170) | 66% | 94% | 9/10 (p = 0.021) |
+| 208–416 ms (four windows) | 64–78% | 95–102% | 10/10 each |
+
+Before 100 ms and after ~470 ms there is little picture information in raw EEG, and the codecs do not differ. On 80-rep averages (200 queries only) results are noisy; in the early N170 window NeuroZip keeps 83% vs 45% (9/10).
+
+**Claim (replaces the 2026-12-15 wording).** NeuroZip keeps nearly all (94–98%) of the picture information in the N170 window, where fidelity keeps 66–74%, in 9–10 of 10 subjects. This is part of keeping the whole 100–420 ms visual response, not an N170-specific preference. The hackathon N170 number stays retired: it was measured at ~290–330 ms.
